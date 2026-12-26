@@ -1098,6 +1098,18 @@ function closeAllModals() {
   document.querySelectorAll('.modal.is-open').forEach((m) => m.classList.remove('is-open'));
 }
 
+/** 안드로이드 뒤로가기(MainActivity)가 부른다. 닫은 창이 없으면 false — 앱이 뒤로 물러난다. */
+window.mvBack = () => {
+  const modal = [...document.querySelectorAll('.modal.is-open')].pop();
+  if (modal) {
+    closeModal(modal);
+    return true;
+  }
+  const playerBack = document.querySelector('.anime-player-overlay:not([hidden]) .anime-back-btn');
+  playerBack?.click();
+  return !!playerBack;
+};
+
 /**
  * 서재에서 화들을 지운다 — 목록·오프라인 바이트·읽은 위치를 한 번에.
  *

@@ -43,6 +43,14 @@ try {
   assert.equal(hit, 'page-retry', '"다시 시도" 버튼이 덮이면 안 된다');
 
   console.log('✓ gesture: 밀기 · 좌우 탭 · 두 번 두드리기 · 두 손가락 · 다시 시도');
+
+  // 안드로이드 뒤로가기: 열린 창을 닫고 true, 닫을 것이 없으면 false
+  const back = () => page.evaluate(() => window.mvBack());
+  await page.evaluate(() => document.getElementById('btn-settings').click());
+  assert.equal(await back(), true, '뒤로가기가 설정 창을 닫는다');
+  assert.equal(await page.locator('.modal.is-open').count(), 0);
+  assert.equal(await back(), false, '닫을 창이 없으면 앱에 맡긴다');
+  console.log('✓ back: 열린 창 닫기');
 } finally {
   await app.close();
 }
