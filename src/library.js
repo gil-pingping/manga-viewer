@@ -172,6 +172,29 @@ export async function pageBlobUrl(key) {
 /* ==================================================================== */
 
 /**
+ * 직접 넣은 파일의 바이트를 남기고 `local:` 주소로 바꾼 page 목록을 준다.
+ * 파일에서 만든 blob 주소는 앱을 끄면 죽어서, 그대로 저장하면 다음에 빈 화면이 된다.
+ */
+export async function storeLocalPages(pages, id) {
+  const stored = [];
+  try {
+    for (let i = 0; i < pages.length; i++) {
+      const blob = await (await fetch(pages[i].url)).blob();
+      const url = `local:${id}/${i}`;
+      await run([PAGES], 'readwrite', (tx) => tx.objectStore(PAGES).put({ url, blob }));
+      stored.push({ ...pages[i], url });
+    }
+  } catch (err) {
+    // 절반만 남기면 아무 화면에서도 지울 수 없는 바이트가 된다
+    await run([PAGES], 'readwrite', (tx) => {
+      for (const page of stored) tx.objectStore(PAGES).delete(page.url);
+    }).catch(() => {});
+    throw err;
+  }
+  return stored;
+}
+
+/**
  * 챕터를 통째로 받아 저장한다.
  *
  * 한 장씩 받아 곧바로 넣는다 — 다 모아서 한 번에 쓰면 138장짜리에서

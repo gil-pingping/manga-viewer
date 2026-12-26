@@ -243,6 +243,11 @@ function visibleSourceUrl() {
   return findChapter(state.chapters, id)?.sourceUrl;
 }
 
+const isLocalFile = (chapter) => !!chapter?.pages?.[0]?.url?.startsWith('local:');
+
+/** 예전 버전이 blob 주소만 남긴 파일 화. 바이트가 없어 열 수 없다 (목록에서 지우지는 않는다) */
+let deadImports = new Set();
+
 function isAnimeItem(item) {
   return item?.kind === 'anime' || item?.type === 'anime';
 }
@@ -356,6 +361,10 @@ function revokeObjectUrls() {
 let openToken = 0;
 
 async function openChapter(chapterId, pageNumber, offset) {
+  if (deadImports.has(chapterId)) {
+    toast('예전에 직접 넣은 파일은 남아 있지 않습니다. 파일을 다시 열어 주세요.', { error: true });
+    return;
+  }
   const chapter = state.chapters.find((c) => c.id === chapterId);
   if (!chapter) return;
 
@@ -374,7 +383,7 @@ async function openChapter(chapterId, pageNumber, offset) {
 
   // 로컬 파일·데이터 URL 은 프록시를 안 타므로 서재를 볼 필요가 없다
   const proxied = (chapter.pages || []).some((p) => p.url?.startsWith('/api/'));
-  if (proxied && state.saved.has(chapter.id)) {
+  if (isLocalFile(chapter) || (proxied && state.saved.has(chapter.id))) {
     try {
       offline = await library.resolveOffline(chapter);
     } catch (err) {
@@ -754,7 +763,7 @@ function ensureBingeAhead() {
 
     let offline = null;
     const proxied = (next.pages || []).some((page) => page.url?.startsWith('/api/'));
-    if (proxied && state.saved.has(next.id) && !(await canLoadFirstPage(next))) {
+    if (isLocalFile(next) || (proxied && state.saved.has(next.id) && !(await canLoadFirstPage(next)))) {
       try {
         offline = await library.resolveOffline(next);
       } catch (err) {
@@ -1273,7 +1282,8 @@ function renderEpisodeList(series) {
       };
 
       const tryLoad = async (raw) => {
-        if (!raw) return false;
+        // 담아둔 파일의 키다 — 아래 서재 바이트 단계에서 꺼낸다
+        if (!raw || raw.startsWith('local:')) return false;
         if (animeTab && /^https?:\/\//i.test(raw) && !isNativeApp()) {
           srcUrl = `/api/proxy-image?url=${encodeURIComponent(raw)}&ref=${encodeURIComponent(referer)}`;
           ownedBlob = false;
@@ -1751,6 +1761,36 @@ async function submitImport() {
   }
 }
 
+/** 파일로 넣은 화는 바이트까지 담아야 다음에도 열린다 */
+async function addLocalChapter(result, files) {
+  const size = Array.from(files).reduce((sum, file) => sum + file.size, 0);
+  const id = encodeURIComponent(`${files[0].name}-${files.length}-${size}`);
+  // 같은 파일을 또 고르면 두 벌 담지 않고 읽던 곳을 연다
+  const existing = state.chapters.find((c) => c.pages?.[0]?.url === `local:${id}/0`);
+  if (existing && state.saved.has(existing.id)) {
+    await openChapter(existing.id);
+    return;
+  }
+
+  const temporary = result.pages;
+  let kept = true;
+  try {
+    result.pages = await library.storeLocalPages(temporary, id);
+  } catch (err) {
+    console.warn('[서재] 파일을 담지 못했습니다', err);
+    kept = false;
+  }
+
+  const chapter = await addChapter(result, 'local');
+  if (!kept) {
+    toast('저장 공간에 담지 못해 앱을 끄면 사라집니다.', { error: true });
+    return;
+  }
+  state.saved.set(chapter.id, await library.saveChapter(chapter));
+  temporary.forEach((page) => URL.revokeObjectURL(page.url));
+  toast(`${result.pages.length}장 불러왔습니다.`);
+}
+
 async function handleFiles(files) {
   if (!files || files.length === 0) return;
 
@@ -1762,9 +1802,8 @@ async function handleFiles(files) {
       ? await UrlHarvester.loadZipOrCbzFile(files[0])
       : await UrlHarvester.loadMultipleImageFiles(files);
 
-    await addChapter(result, 'local');
+    await addLocalChapter(result, files);
     closeModal(el.modalImport);
-    toast(`${result.pages.length}장 불러왔습니다.`);
   } catch (err) {
     toast(err.message, { error: true });
   } finally {
@@ -2193,6 +2232,9 @@ async function loadCatalogIntoList() {
   state.chapters = (await listCatalogItems()).filter(
     (item) => item?.id && Array.isArray(item.pages) && !item.isDemo
   );
+  deadImports = new Set(
+    state.chapters.filter((c) => c.pages[0]?.url?.startsWith('blob:')).map((c) => c.id)
+  );
 }
 
 function showStorageFailure(error) {
@@ -2246,7 +2288,7 @@ async function bootApp() {
   registerServiceWorker();
 
   const lastId = readLastChapterId();
-  const readableChapters = state.chapters.filter((chapter) => !isAnimeItem(chapter));
+  const readableChapters = state.chapters.filter((chapter) => !isAnimeItem(chapter) && !deadImports.has(chapter.id));
   const targetChapter =
     readableChapters.find((c) => c.id === lastId) ||
     readableChapters.find((c) => state.saved.has(c.id)) ||
