@@ -625,7 +625,8 @@ async function addChapter(harvested, idPrefix, from = null) {
 
   // 보기 모드는 건드리지 않는다. 한 번 고른 모드는 다시 바꾸기 전까지 유지된다
   // (고른 적 없으면 기본값 auto 라 화마다 자동 판정을 받는다).
-  await openChapter(chapter.id, 1);
+  // 이전·다음 화 이동(from)은 처음부터, 주소나 목록으로 다시 불러온 화는 읽던 곳부터
+  await openChapter(chapter.id, from ? 1 : undefined);
   return chapter;
 }
 
