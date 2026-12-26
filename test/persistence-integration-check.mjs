@@ -167,8 +167,7 @@ try {
   assert.deepEqual(await legacyCounts(page), { chapters: 1001, recent: 31 }, 'legacy 원본 유지');
   assert.deepEqual(await page.evaluate(() => window.__idbClearCalls), [], '부팅 중 store.clear 금지');
 
-  await page.click('#modal-episodes .close-modal');
-  await page.click('#btn-import');
+  await page.click('#btn-lib-import');
   await page.fill('#raw-input', 'https://images.test/new-1.jpg\nhttps://images.test/new-2.jpg');
   await page.click('#btn-submit-url');
   console.log('  import submitted');

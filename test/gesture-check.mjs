@@ -49,8 +49,13 @@ try {
   await page.evaluate(() => document.getElementById('btn-settings').click());
   assert.equal(await back(), true, '뒤로가기가 설정 창을 닫는다');
   assert.equal(await page.locator('.modal.is-open').count(), 0);
-  assert.equal(await back(), false, '닫을 창이 없으면 앱에 맡긴다');
-  console.log('✓ back: 열린 창 닫기');
+  // 읽는 화면 → 작품 화면 → 서재 → 앱에 맡김
+  assert.equal(await back(), true, '읽는 화면에서는 작품 화면으로 돌아간다');
+  await page.locator('#modal-episodes.is-open.is-series').waitFor();
+  assert.equal(await back(), true, '작품 화면에서는 서재로 돌아간다');
+  await page.locator('#modal-episodes.is-open:not(.is-series)').waitFor();
+  assert.equal(await back(), false, '서재에서는 앱에 맡긴다');
+  console.log('✓ back: 열린 창 닫기 · 화면 거슬러 올라가기');
 } finally {
   await app.close();
 }

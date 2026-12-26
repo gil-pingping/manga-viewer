@@ -97,7 +97,7 @@ export class AnimePlayer {
     this.overlay.setAttribute('aria-label', '애니 플레이어');
     this.overlay.innerHTML = `
       <header class="anime-player-header">
-        <button type="button" class="anime-back-btn">← 서재</button>
+        <button type="button" class="btn btn-quiet anime-back-btn"><svg class="ico" aria-hidden="true"><use href="#i-back"/></svg><span>서재</span></button>
         <div class="anime-player-heading">
           <strong class="anime-player-title">애니메이션</strong>
           <span class="anime-player-badge"></span>
@@ -109,11 +109,11 @@ export class AnimePlayer {
         <div class="anime-skip-toast" hidden></div>
       </div>
       <footer class="anime-player-controls">
-        <button type="button" class="btn btn-sm anime-prev">⏮ 이전화</button>
-        <button type="button" class="btn btn-sm anime-seek-back">−10초</button>
-        <button type="button" class="btn btn-sm btn-primary anime-skip-op">오프닝 스킵</button>
-        <button type="button" class="btn btn-sm anime-seek-forward">+10초</button>
-        <button type="button" class="btn btn-sm anime-next">다음화 ⏭</button>
+        <button type="button" class="btn anime-prev"><svg class="ico" aria-hidden="true"><use href="#i-skip-prev"/></svg><span>이전 화</span></button>
+        <button type="button" class="btn anime-seek-back">−10초</button>
+        <button type="button" class="btn btn-primary anime-skip-op">오프닝 스킵</button>
+        <button type="button" class="btn anime-seek-forward">+10초</button>
+        <button type="button" class="btn anime-next"><span>다음 화</span><svg class="ico" aria-hidden="true"><use href="#i-skip-next"/></svg></button>
         <select class="anime-speed-select" aria-label="재생 속도">
           <option value="1">1.0×</option>
           <option value="1.25">1.25×</option>

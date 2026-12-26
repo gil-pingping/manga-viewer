@@ -15,6 +15,7 @@ import {
   isSameSeries,
   upsertChapter,
 } from './src/core/chapterNav.js';
+import { chapterStatus, seriesProgress } from './src/core/shelfProgress.js';
 import { groupChaptersBySeries, parseSeriesAndEpisode } from './src/core/series.js';
 import { updateChapterDomain } from './src/core/linkManager.js';
 import { tapZone } from './src/core/layout.js';
@@ -176,11 +177,20 @@ const el = {
   autoplayLabel: $('autoplay-label'),
   btnZoomReset: $('btn-zoom-reset'),
   btnFullscreen: $('btn-fullscreen'),
+  btnMore: $('btn-more'),
+  btnMoreSave1: $('btn-more-save1'),
+  btnMoreSave10: $('btn-more-save10'),
+  btnLibBack: $('btn-lib-back'),
+  btnLibImport: $('btn-lib-import'),
+  btnLibSettings: $('btn-lib-settings'),
+  libScroll: $('lib-scroll'),
+  seriesTools: $('series-tools'),
 
   modalImport: $('modal-import'),
   modalEpisodes: $('modal-episodes'),
   modalSettings: $('modal-settings'),
   modalLinkManage: $('modal-link-manage'),
+  modalMore: $('modal-more'),
 
   epList: $('episode-list'),
   btnShelfEdit: $('btn-shelf-edit'),
@@ -673,6 +683,7 @@ async function addChapter(harvested, idPrefix, from = null) {
 
 function updateBingeButton() {
   el.btnAutoplay.classList.toggle('is-active', bingeEnabled);
+  document.getElementById('app').classList.toggle('is-binge', bingeEnabled);
   el.btnAutoplay.setAttribute('aria-pressed', String(bingeEnabled));
   el.autoplayLabel.textContent = bingeEnabled ? '정주행 끄기' : '정주행';
   el.btnAutoplay
@@ -929,8 +940,8 @@ async function saveOne(chapter, prefix = '') {
  * 구조가 달라서 범용 규칙이 안 선다(네이버는 헤드리스로도 회차 링크가 2개뿐이었다).
  * 대신 이미 검증된 "다음 화 주소"를 그대로 따라간다. 번호가 매겨진 사이트면 다 된다.
  */
-async function batchSave(count) {
-  let chapter = currentChapter();
+async function batchSave(count, from = currentChapter()) {
+  let chapter = from;
   if (!canSave(chapter)) {
     toast('이 챕터는 담을 수 없습니다 (불러온 만화만 담깁니다).', { error: true });
     return;
@@ -1086,7 +1097,9 @@ function toggleChrome() {
 
 function openModal(modal) {
   modal.classList.add('is-open');
-  showChrome(false);
+  // 옆 시트는 만화를 보면서 고치는 창이라 위아래 도구를 치운다
+  if (modal.classList.contains('modal-side')) hideChrome();
+  else showChrome(false);
 }
 
 function closeModal(modal) {
@@ -1098,16 +1111,47 @@ function closeAllModals() {
   document.querySelectorAll('.modal.is-open').forEach((m) => m.classList.remove('is-open'));
 }
 
-/** 안드로이드 뒤로가기(MainActivity)가 부른다. 닫은 창이 없으면 false — 앱이 뒤로 물러난다. */
+/** 보던 화가 속한 작품 이름. 없으면 null(책장) */
+function currentSeriesTitle() {
+  const comics = state.chapters.filter((chapter) => !isAnimeItem(chapter));
+  const group = groupChaptersBySeries(comics).find((g) => g.chapters.some((c) => c.id === state.currentId));
+  return group?.seriesTitle ?? null;
+}
+
+function openLibrary(series) {
+  renderEpisodeList(series);
+  openModal(el.modalEpisodes);
+}
+
+/**
+ * 안드로이드 뒤로가기(MainActivity)가 부른다. 열린 창 → 애니 플레이어 → 읽기 화면에서
+ * 작품 화면 → 서재 순으로 한 단계씩 물러난다. 더 물러날 곳이 없으면 false — 앱이 뒤로 간다.
+ */
 window.mvBack = () => {
-  const modal = [...document.querySelectorAll('.modal.is-open')].pop();
-  if (modal) {
-    closeModal(modal);
+  const sheet = [...document.querySelectorAll('.modal.is-open:not(.screen)')].pop();
+  if (sheet) {
+    closeModal(sheet);
     return true;
   }
   const playerBack = document.querySelector('.anime-player-overlay:not([hidden]) .anime-back-btn');
-  playerBack?.click();
-  return !!playerBack;
+  if (playerBack) {
+    playerBack.click();
+    return true;
+  }
+  if (el.modalEpisodes.classList.contains('is-open')) {
+    if (state.isShelfEditMode) {
+      state.isShelfEditMode = false;
+      renderEpisodeList();
+    } else if (shelfSeries) {
+      renderEpisodeList(null);
+    } else {
+      return false;
+    }
+    return true;
+  }
+  if (document.getElementById('app').classList.contains('is-empty')) return false;
+  openLibrary(currentSeriesTitle());
+  return true;
 };
 
 /**
@@ -1207,15 +1251,15 @@ function makeDeleteButton(className, label, onConfirm) {
   return button;
 }
 
-/** 서재 막대의 용량·안내 문구를 현황에 맞춘다 */
+/** 서재 아래의 저장 현황과, 작품 화면의 담기 버튼을 현황에 맞춘다 */
 function renderLibraryBar() {
   const rows = [...state.saved.values()];
   const bytes = rows.reduce((sum, r) => sum + (r.bytes || 0), 0);
 
   el.libUsage.textContent =
     rows.length === 0
-      ? '서재 비어 있음'
-      : `서재 ${rows.length}화 · ${library.formatBytes(bytes)}`;
+      ? '담아 둔 화 없음'
+      : `담아 둔 화 ${rows.length}화 · ${library.formatBytes(bytes)}`;
 
   /**
    * 앱 껍데기 오프라인은 서비스워커가 필요하고, 그건 secure context 전용이다.
@@ -1228,23 +1272,199 @@ function renderLibraryBar() {
       ? '담아두면 서버 없이 이 태블릿에서만 읽힙니다.'
       : '담아둔 화는 읽힙니다. 앱을 여는 것까지 서버 없이 하려면 localhost 나 https 로 접속해야 합니다.';
   }
+}
 
-  const savable = state.currentShelfTab !== 'anime' && canSave(currentChapter());
-  el.btnSave1.disabled = !savable;
-  el.btnSave10.disabled = !savable;
-  el.btnManageLinks.disabled = state.currentShelfTab === 'anime';
+/* ---- 표지 ---------------------------------------------------------- */
+
+/** 작품별로 한 번 구한 표지 주소. 다시 그릴 때 또 받지 않는다 */
+const coverCache = new Map();
+let coverObserver = null;
+const COVER_COLORS = ['#8f2f22', '#1f5a57', '#8a6414', '#4a3670', '#2f5d2f', '#7a2e52', '#2d4a75', '#6b4226'];
+
+function coverColor(title) {
+  let hash = 0;
+  for (const ch of title) hash = (hash * 31 + ch.codePointAt(0)) >>> 0;
+  return COVER_COLORS[hash % COVER_COLORS.length];
+}
+
+/**
+ * 표지 한 장의 주소. 순서가 곧 우선순위다. 이미 가진 것만 쓴다.
+ *   1) 수집해 둔 대표 표지  2) 서재에 담아둔 첫 컷(네트워크 없어도 보인다)
+ */
+async function loadCoverUrl(group, anime) {
+  const referer = group.chapters.find((c) => c.sourceUrl)?.sourceUrl || '';
+  const raw = group.coverUrl || group.coverPage?.originalUrl || group.coverPage?.url || '';
+  const known = raw && !raw.startsWith('local:') ? raw : '';
+  let fallback = '';
+
+  if (known) {
+    if (anime && /^https?:\/\//i.test(known) && !isNativeApp()) {
+      return `/api/proxy-image?url=${encodeURIComponent(known)}&ref=${encodeURIComponent(referer)}`;
+    }
+    // 로컬 정적 파일 주소면 그대로. /api/ 는 중계 주소라 실패할 수 있으니 아래에서 받아 본다
+    if (!known.startsWith('/api/') && /^(blob:|data:|\.\/|\/|[a-zA-Z0-9_\-]+\.(jpg|png|webp|svg))/i.test(known)) {
+      return known.startsWith('./') ? known.slice(2) : known;
+    }
+    // Native App / Web 공통으로 이미지 바이트를 Blob으로 로드하여 403 차단 우회
+    const page = { url: known, originalUrl: known, refererUrl: referer || 'https://newtoki1.org/' };
+    const response = await fetchPageImage(page).catch(() => null);
+    if (response?.ok && response?.blob) return URL.createObjectURL(response.blob);
+    fallback = known;
+  }
+
+  // 담아 둔 화가 있으면 그 화의 첫 컷. 1화만 보면 뒤 화만 담은 작품은 오프라인에서 표지를 잃는다
+  const withPages = group.chapters.filter((c) => c.pages?.[0]?.url);
+  const savedKey = (withPages.find((c) => state.saved.has(c.id)) || withPages[0])?.pages[0].url;
+  return (savedKey && (await library.pageBlobUrl(savedKey))) || fallback;
+}
+
+function coverImage(url, group, onReady) {
+  const img = document.createElement('img');
+  img.className = 'shelf-cover';
+  img.alt = '';
+  img.decoding = 'async';
+  img.onload = () => onReady?.(img);
+  img.onerror = () => {
+    console.warn('표지 로딩 실패:', group.seriesTitle);
+    coverCache.delete(group.seriesTitle);
+    img.remove(); // 깨진 그림 대신 제목 표지를 남긴다
+  };
+  img.src = url;
+  return img;
+}
+
+async function fillCover(wrapper, group, anime, onReady) {
+  let url = coverCache.get(group.seriesTitle);
+  if (!url) {
+    url = await loadCoverUrl(group, anime);
+    if (!url) return;
+    coverCache.set(group.seriesTitle, url);
+  }
+  wrapper.querySelector('.shelf-cover')?.remove();
+  wrapper.append(coverImage(url, group, onReady));
+}
+
+/** 표지 틀. 화면 가까이 왔을 때만 그림을 받는다 (작품이 100개를 넘어도 버티게) */
+function createCover(group, { anime = false, lazy = false, onReady, tag = 'div' } = {}) {
+  const wrapper = document.createElement(tag);
+  wrapper.className = 'shelf-cover-wrapper';
+  wrapper.style.setProperty('--cover', coverColor(group.seriesTitle));
+
+  const placeholder = document.createElement('span');
+  placeholder.className = 'shelf-cover-placeholder';
+  placeholder.setAttribute('aria-hidden', 'true');
+  const name = document.createElement('span');
+  name.className = 'shelf-placeholder-title';
+  name.textContent = group.seriesTitle;
+  placeholder.append(name);
+  wrapper.append(placeholder);
+
+  const load = () =>
+    fillCover(wrapper, group, anime, onReady).catch((error) => console.warn('표지 로드 실패:', error));
+  if (coverCache.has(group.seriesTitle) || !lazy) load();
+  else wrapper.loadCover = load;
+  return wrapper;
+}
+
+/** 편집 모드의 표지 새로고침: 원본 페이지를 다시 열어 표지 주소를 받는다 */
+async function refreshCover(group) {
+  const referer = group.chapters.find((c) => c.sourceUrl)?.sourceUrl;
+  const fetched = await UrlHarvester.fetchFromUrl(referer, { silentRenderedFallback: true });
+  if (!fetched?.coverUrl) throw new Error('원본 페이지에서 표지를 찾지 못했습니다.');
+  const ids = new Set(group.chapters.map((c) => c.id));
+  for (const chapter of state.chapters) {
+    if (ids.has(chapter.id)) chapter.coverUrl = fetched.coverUrl;
+  }
+  saveRecentChapters(state.chapters);
+  await persistCatalogItems(state.chapters.filter((chapter) => ids.has(chapter.id)));
+  coverCache.delete(group.seriesTitle);
+}
+
+/** 표지의 색을 아주 작게 줄여 배경으로 편다. 흐림 효과 없이 색만 가져온다 */
+function washFrom(img, target) {
+  try {
+    const canvas = document.createElement('canvas');
+    canvas.width = 5;
+    canvas.height = 7;
+    canvas.getContext('2d').drawImage(img, 0, 0, 5, 7);
+    target.style.setProperty('--wash', `url(${canvas.toDataURL()})`);
+  } catch {
+    /* 다른 출처 그림은 색을 읽지 못한다 — 바탕색 그대로 */
+  }
+}
+
+/* ---- 화면 전환 ----------------------------------------------------- */
+
+/** 누른 표지가 다음 화면의 자리로 이어진다. 움직임 줄이기면 그냥 바꾼다 */
+function withCoverTransition(from, to, update) {
+  if (!from || !document.startViewTransition || window.matchMedia('(prefers-reduced-motion: reduce)').matches) {
+    update();
+    return;
+  }
+  from.style.viewTransitionName = 'cover';
+  const transition = document.startViewTransition(() => {
+    from.style.viewTransitionName = '';
+    update();
+    const target = to();
+    if (target) target.style.viewTransitionName = 'cover';
+  });
+  transition.finished.finally(() => {
+    const target = to();
+    if (target) target.style.viewTransitionName = '';
+  });
+}
+
+/** 서재에서 화 하나를 읽기 시작한다 */
+function readChapter(chapter, from) {
+  if (isAnimeItem(chapter)) {
+    openCatalogItem(chapter); // 플레이어가 뜨면 서재를 닫고, 플레이어를 닫으면 다시 연다
+    return;
+  }
+  withCoverTransition(from, () => el.viewport, () => {
+    closeModal(el.modalEpisodes);
+    if (state.currentId !== chapter.id) openCatalogItem(chapter);
+  });
+}
+
+function element(tag, className, text) {
+  const node = document.createElement(tag);
+  if (className) node.className = className;
+  if (text !== undefined) node.textContent = text;
+  return node;
+}
+
+function icon(name) {
+  const svg = document.createElementNS('http://www.w3.org/2000/svg', 'svg');
+  svg.setAttribute('class', 'ico');
+  const use = document.createElementNS('http://www.w3.org/2000/svg', 'use');
+  use.setAttribute('href', `#i-${name}`);
+  svg.append(use);
+  return svg;
+}
+
+function meter(ratio) {
+  const bar = element('span', 'meter');
+  const fill = document.createElement('i');
+  fill.style.width = `${Math.round(Math.min(1, ratio) * 100)}%`;
+  bar.append(fill);
+  return bar;
+}
+
+/** 이어 볼 화가 몇 쪽까지 갔는지 */
+function pageLabel(chapter, progress) {
+  const total = chapter.pages?.length || 0;
+  return `${Math.min(progress[chapter.id] || 1, Math.max(total, 1))} / ${total}쪽`;
 }
 
 /**
  * 서재를 그린다. 인자를 주면 그 작품(null = 책장)으로 옮기고, 안 주면 보던 화면을 유지한다.
  */
 function renderEpisodeList(series) {
+  const scrollTop = series === undefined ? el.libScroll.scrollTop : 0;
   if (series !== undefined) shelfSeries = series;
   renderLibraryBar();
 
   const animeTab = state.currentShelfTab === 'anime';
-  el.tabComicShelf.classList.toggle('btn-primary', !animeTab);
-  el.tabAnimeShelf.classList.toggle('btn-primary', animeTab);
   el.tabComicShelf.setAttribute('aria-pressed', String(!animeTab));
   el.tabAnimeShelf.setAttribute('aria-pressed', String(animeTab));
   el.tabComicShelf.onclick = () => {
@@ -1256,332 +1476,239 @@ function renderEpisodeList(series) {
     renderEpisodeList(null);
   };
 
-  if (el.btnShelfEdit) {
-    el.btnShelfEdit.textContent = state.isShelfEditMode ? '✅ 편집 완료' : '✏️ 서재 편집';
-    el.btnShelfEdit.className = state.isShelfEditMode ? 'btn btn-sm btn-primary' : 'btn btn-sm';
-    el.btnShelfEdit.onclick = () => {
-      state.isShelfEditMode = !state.isShelfEditMode;
-      renderEpisodeList();
-    };
-  }
+  el.btnShelfEdit.querySelector('span').textContent = state.isShelfEditMode ? '편집 끝' : '편집';
+  el.btnShelfEdit.setAttribute('aria-pressed', String(state.isShelfEditMode));
+  el.btnShelfEdit.onclick = () => {
+    state.isShelfEditMode = !state.isShelfEditMode;
+    renderEpisodeList();
+  };
 
   const filteredChapters = state.chapters.filter((chapter) =>
     animeTab ? isAnimeItem(chapter) : !isAnimeItem(chapter)
   );
   const seriesGroups = groupChaptersBySeries(filteredChapters);
 
-  // 작품을 열어둔 상태면 회차 목록. 그 작품이 지워져 사라졌으면 책장으로 돌아간다
-  if (shelfSeries) {
-    const targetGroup = seriesGroups.find((g) => g.seriesTitle === shelfSeries);
-    if (targetGroup) {
-      renderSeriesChaptersView(targetGroup);
-      return;
+  coverObserver?.disconnect();
+  coverObserver = new IntersectionObserver((entries) => {
+    for (const entry of entries) {
+      if (!entry.isIntersecting) continue;
+      coverObserver.unobserve(entry.target);
+      entry.target.querySelector('.shelf-cover-wrapper')?.loadCover?.();
     }
-    shelfSeries = null;
-  }
+  }, { root: el.libScroll, rootMargin: '400px' });
 
-  // 기본 상태: E-Book 책장 그리드 렌더링
+  // 작품을 열어둔 상태면 회차 목록. 그 작품이 지워져 사라졌으면 책장으로 돌아간다
+  const targetGroup = shelfSeries && seriesGroups.find((g) => g.seriesTitle === shelfSeries);
+  if (!targetGroup) shelfSeries = null;
+  el.modalEpisodes.classList.toggle('is-series', !!targetGroup);
+  el.btnLibBack.hidden = !targetGroup;
+  el.seriesTools.hidden = !targetGroup || animeTab;
+
+  if (targetGroup) renderSeriesChaptersView(targetGroup, animeTab);
+  else renderShelf(seriesGroups, filteredChapters, animeTab);
+
+  el.libScroll.scrollTop = scrollTop;
+}
+
+/** 책장: 맨 위 "이어 보기" 하나, 아래는 표지 격자 */
+function renderShelf(seriesGroups, chapters, animeTab) {
+  const progress = readProgress();
+  const lastId = readLastChapterId();
   const elements = [];
 
-  // 맨 위에 "이어보기" — 마지막으로 읽던 화로 바로 간다 (부팅 때 자동으로 열려 있으면 모달만 닫는다)
-  const continueCard = buildContinueCard(filteredChapters);
-  if (continueCard) elements.push(continueCard);
+  const hero = buildContinueCard(seriesGroups, chapters);
+  if (hero) elements.push(hero);
 
+  const grid = element('div', 'ebook-shelf');
   for (const group of seriesGroups) {
-    const card = document.createElement('div');
-    card.className = 'shelf-card';
+    const card = element('div', 'shelf-card');
+    const open = () => withCoverTransition(
+      card.querySelector('.shelf-cover-wrapper'),
+      () => el.epList.querySelector('.shelf-episodes-header .shelf-cover-wrapper'),
+      () => renderEpisodeList(group.seriesTitle)
+    );
 
-    const coverWrapper = document.createElement('div');
-    coverWrapper.className = 'shelf-cover-wrapper';
+    const cover = createCover(group, { anime: animeTab, lazy: true });
+    cover.addEventListener('click', open);
 
-    // 표지 로딩과 편집 모드 표지 새로고침 버튼이 같이 쓴다. 예전엔 loadCoverImage 안에만
-    // 있어서 편집 모드를 켜는 순간 ReferenceError 로 책장 그리기가 통째로 죽었다
-    const referer = group.chapters.find((c) => c.sourceUrl)?.sourceUrl || '';
+    const info = element('div', 'shelf-info');
+    const text = element('button', 'shelf-info-text');
+    text.type = 'button';
+    text.addEventListener('click', open);
 
-    /**
-     * 표지 한 장을 건다. 순서가 곧 우선순위다.
-     *   1) 시리즈 대표 표지  2) 서재에 담아둔 첫 컷(네트워크 없어도 보인다)
-     *   3) 원본 페이지를 다시 열어 표지 재추출
-     */
-    const loadCoverImage = async () => {
-      const placeholder = document.createElement('div');
-      placeholder.className = 'shelf-cover-placeholder';
-      const placeholderTitle = document.createElement('span');
-      placeholderTitle.className = 'shelf-placeholder-title';
-      placeholderTitle.textContent = group.seriesTitle;
-      placeholder.appendChild(placeholderTitle);
-      coverWrapper.appendChild(placeholder);
-
-      let srcUrl = null;
-      let ownedBlob = false;
-
-      /** 원본 주소를 리더가 쓰는 page 객체 모양으로 맞춘다 */
-      const asPage = (raw) => {
-        if (!raw) return null;
-        const normalized = raw.startsWith('./') ? raw.slice(1) : raw;
-        return { url: normalized, originalUrl: raw, refererUrl: referer };
-      };
-
-      const tryLoad = async (raw) => {
-        // 담아둔 파일의 키다 — 아래 서재 바이트 단계에서 꺼낸다
-        if (!raw || raw.startsWith('local:')) return false;
-        if (animeTab && /^https?:\/\//i.test(raw) && !isNativeApp()) {
-          srcUrl = `/api/proxy-image?url=${encodeURIComponent(raw)}&ref=${encodeURIComponent(referer)}`;
-          ownedBlob = false;
-          return true;
-        }
-        // 1. 로컬 정적 파일 주소면 바로 지정
-        if (/^(blob:|data:|\.\/|\/|[a-zA-Z0-9_\-]+\.(jpg|png|webp|svg))/i.test(raw)) {
-          srcUrl = raw.startsWith('./') ? raw.slice(2) : raw;
-          ownedBlob = false;
-          return true;
-        }
-
-        const page = { url: raw, originalUrl: raw, refererUrl: referer || 'https://newtoki1.org/' };
-        try {
-          // Native App / Web 공통으로 이미지 바이트를 Blob으로 로드하여 403 차단 우회
-          const response = await fetchPageImage(page).catch(() => null);
-          if (response?.ok && response?.blob) {
-            srcUrl = URL.createObjectURL(response.blob);
-            ownedBlob = true;
-          } else {
-            srcUrl = raw;
-            ownedBlob = false;
-          }
-        } catch (err) {
-          srcUrl = raw;
-          ownedBlob = false;
-        }
-        return Boolean(srcUrl);
-      };
-
-      // 1. 작품 목록 페이지에서 수집된 시리즈 원본 대표 표지(group.coverUrl 및 group.coverPage) 1순위 적용
-      await tryLoad(group.coverUrl || group.coverPage?.originalUrl || group.coverPage?.url);
-
-      // 2. 서재에 담아둔 챕터면 저장된 바이트로 — 네트워크가 없어도 책장이 채워진다
-      if (!srcUrl) {
-        const savedKey = group.chapters.find((c) => c.pages?.[0]?.url)?.pages[0].url;
-        const blobUrl = await library.pageBlobUrl(savedKey);
-        if (blobUrl) {
-          srcUrl = blobUrl;
-          ownedBlob = true;
-        }
-      }
-
-      // 3. 표지가 아예 없고 사용자가 수동 새로고침을 요구했을 때만 원본 페이지 재추출
-      if (!srcUrl && referer && group.forceRefreshCover && !animeTab) {
-        try {
-          const fetched = await UrlHarvester.fetchFromUrl(referer, { silentRenderedFallback: true });
-          if (fetched?.coverUrl) {
-            group.coverUrl = fetched.coverUrl;
-            const ids = new Set(group.chapters.map((c) => c.id));
-            for (const chapter of state.chapters) {
-              if (ids.has(chapter.id)) chapter.coverUrl = fetched.coverUrl;
-            }
-            saveRecentChapters(state.chapters);
-            await persistCatalogItems(state.chapters.filter((chapter) => ids.has(chapter.id)));
-            await tryLoad(fetched.coverUrl);
-          }
-        } catch (err) {
-          console.warn('온라인 표지 자동 추출 복구 실패:', err);
-          throw err;
-        }
-      }
-
-      if (!srcUrl) return;
-
-      const img = document.createElement('img');
-      img.className = 'shelf-cover';
-      img.alt = group.seriesTitle;
-      img.onload = () => {
-        if (placeholder && placeholder.parentNode) {
-          placeholder.remove();
-        }
-      };
-      img.onerror = () => {
-        console.warn('표지 로딩 최종 실패:', srcUrl);
-        if (ownedBlob && srcUrl.startsWith('blob:')) URL.revokeObjectURL(srcUrl);
-      };
-      img.src = srcUrl;
-
-      // loading="lazy" 제거 및 즉시 DOM 주입으로 WebView 레이지 로딩 블락 완전 해결
-      coverWrapper.insertBefore(img, coverWrapper.firstChild);
-    };
-
-    loadCoverImage().catch((error) => console.warn('표지 로드 실패:', error));
-
-    const badge = document.createElement('span');
-    badge.className = 'shelf-badge';
-    badge.textContent = `${group.chapters.length}화`;
-    coverWrapper.appendChild(badge);
-
-    // 편집 모드일 때만 표지 수동 새로고침(🔄) 버튼 노출
-    if (state.isShelfEditMode && referer && !animeTab) {
-      const refreshCoverBtn = document.createElement('button');
-      refreshCoverBtn.type = 'button';
-      refreshCoverBtn.className = 'shelf-refresh-btn';
-      refreshCoverBtn.title = '작품 표지 새로고침';
-      refreshCoverBtn.innerHTML = '🔄';
-      refreshCoverBtn.addEventListener('click', async (e) => {
-        e.stopPropagation();
-        e.preventDefault();
-        group.forceRefreshCover = true;
-        try {
-          await loadCoverImage();
-          toast(`'${group.seriesTitle}' 작품 표지를 새로고침했습니다.`);
-        } catch (error) {
-          toast(`표지 저장 실패: ${error.message}`, { error: true });
-        }
-      });
-      coverWrapper.appendChild(refreshCoverBtn);
+    const { resume, started, done, total } = seriesProgress(group.chapters, progress, lastId);
+    const stat = element('span', 'shelf-stat');
+    stat.append(element('span', 'shelf-count', `${group.chapters.length}화`));
+    if (!animeTab) {
+      const label = done === total ? '다 읽음'
+        : !started ? '안 읽음'
+        : `${resume.parsedEpisodeLabel} ${chapterStatus(resume, progress) === 'unread' ? '읽을 차례' : '보는 중'}`;
+      stat.append(element('span', 'shelf-progress-text', label));
     }
+    text.append(element('span', 'shelf-title', group.seriesTitle), stat);
+    if (!animeTab && started) {
+      const partial = chapterStatus(resume, progress) === 'reading'
+        ? progress[resume.id] / Math.max(resume.pages.length, 1) : 0;
+      text.append(meter((done + partial) / total));
+    }
+    info.append(text);
 
-    const info = document.createElement('div');
-    info.className = 'shelf-info';
-
-    const infoTextWrapper = document.createElement('div');
-    infoTextWrapper.className = 'shelf-info-text';
-
-    const title = document.createElement('span');
-    title.className = 'shelf-title';
-    title.textContent = group.seriesTitle;
-
-    const count = document.createElement('span');
-    count.className = 'shelf-count';
-    count.textContent = `총 ${group.chapters.length}개 회차`;
-
-    infoTextWrapper.append(title, count);
-
-    coverWrapper.style.cursor = 'pointer';
-    coverWrapper.addEventListener('click', () => {
-      renderEpisodeList(group.seriesTitle);
-    });
-
-    infoTextWrapper.style.cursor = 'pointer';
-    infoTextWrapper.addEventListener('click', () => {
-      renderEpisodeList(group.seriesTitle);
-    });
-
-    info.append(infoTextWrapper);
-
-    // 편집 모드에서만 작품째 지우는 버튼
+    // 편집 모드에서만: 표지 새로고침, 작품째 지우기
     if (state.isShelfEditMode) {
-      info.append(makeDeleteButton('shelf-card-delete-action', '🗑️ 삭제', async () => {
+      if (!animeTab && group.chapters.some((c) => c.sourceUrl)) {
+        const refresh = element('button', 'shelf-refresh-btn');
+        refresh.type = 'button';
+        refresh.setAttribute('aria-label', `${group.seriesTitle} 표지 새로고침`);
+        refresh.append(icon('refresh'));
+        refresh.addEventListener('click', async () => {
+          try {
+            await refreshCover(group);
+            renderEpisodeList();
+            toast(`'${group.seriesTitle}' 작품 표지를 새로고침했습니다.`);
+          } catch (error) {
+            toast(`표지 저장 실패: ${error.message}`, { error: true });
+          }
+        });
+        card.append(refresh);
+      }
+      info.append(makeDeleteButton('shelf-card-delete-action', '삭제', async () => {
         const ids = group.chapters.map((chapter) => chapter.id);
         if (await deleteFromShelf(ids, `${group.seriesTitle} ${ids.length}화`)) renderEpisodeList();
       }));
     }
 
-    card.append(coverWrapper, info);
-
-    elements.push(card);
+    card.prepend(cover);
+    card.append(info);
+    grid.append(card);
   }
 
-  if (elements.length === 0) {
-    const empty = document.createElement('p');
-    empty.className = 'shelf-empty-notice';
-    empty.textContent = animeTab
-      ? '🎬 애니라이프 watch 주소를 불러오면 여기에 저장됩니다.'
-      : '📚 저장된 만화가 없습니다.';
-    elements.push(empty);
+  if (seriesGroups.length === 0) {
+    elements.push(element('p', 'shelf-empty-notice', animeTab
+      ? '애니라이프 watch 주소를 불러오면 여기에 모입니다.'
+      : '저장된 만화가 없습니다. 위의 "불러오기"로 담아 보세요.'));
+  } else {
+    const heading = element('h2', 'shelf-section', animeTab ? '애니' : '내 만화');
+    heading.append(element('small', '', `${seriesGroups.length}작품`));
+    elements.push(heading, grid);
   }
 
-  el.epList.className = 'ep-list ebook-shelf';
+  el.epList.className = '';
   el.epList.replaceChildren(...elements);
+  grid.querySelectorAll('.shelf-card').forEach((card) => coverObserver.observe(card));
 }
 
-/** 마지막으로 읽던 화 카드. 읽던 화가 목록에 없으면 null */
-function buildContinueCard(chapters) {
+/** 마지막으로 읽던 화. 읽던 화가 목록에 없으면 null */
+function buildContinueCard(seriesGroups, chapters) {
   const lastId = readLastChapterId();
   const last = chapters.find((chapter) => chapter.id === lastId && !isAnimeItem(chapter));
   if (!last) return null;
+  const group = seriesGroups.find((g) => g.chapters.some((c) => c.id === last.id));
+  if (!group) return null;
 
-  const total = last.pages?.length || 0;
-  const readTo = Math.min(readProgress()[last.id] || 1, Math.max(total, 1));
-  const { seriesTitle, episodeLabel } = parseSeriesAndEpisode(last.title || '');
+  const progress = readProgress();
+  const episode = group.chapters.find((c) => c.id === last.id).parsedEpisodeLabel
+    || parseSeriesAndEpisode(last.title || '').episodeLabel;
 
-  const card = document.createElement('button');
+  const card = element('button', 'shelf-continue');
   card.type = 'button';
-  card.className = 'shelf-continue';
+  const cover = createCover(group, { tag: 'span', onReady: (img) => washFrom(img, card) });
 
-  const kicker = document.createElement('span');
-  kicker.className = 'shelf-continue-kicker';
-  kicker.textContent = '▶ 이어보기';
+  const text = element('span', 'shelf-continue-text');
+  text.append(
+    element('span', 'shelf-continue-kicker', '마지막으로 보던 만화'),
+    element('span', 'shelf-continue-title', group.seriesTitle),
+    element('span', 'shelf-continue-meta', `${episode} · ${pageLabel(last, progress)}`),
+    meter((progress[last.id] || 1) / Math.max(last.pages.length, 1))
+  );
+  const cta = element('span', 'btn btn-primary shelf-continue-cta');
+  cta.append(icon('play'), element('span', '', '이어 보기'));
+  text.append(cta);
 
-  const title = document.createElement('span');
-  title.className = 'shelf-continue-title';
-  title.textContent = seriesTitle;
-
-  const meta = document.createElement('span');
-  meta.className = 'shelf-continue-meta';
-  meta.textContent = `${last.parsedEpisodeLabel || episodeLabel} · ${readTo} / ${total}쪽`;
-
-  card.append(kicker, title, meta);
-  card.addEventListener('click', () => {
-    closeModal(el.modalEpisodes);
-    if (state.currentId !== last.id) openChapter(last.id);
-  });
+  card.append(cover, text);
+  card.addEventListener('click', () => readChapter(last, cover));
   return card;
 }
 
-/** 선택한 시리즈의 회차 텍스트 목록 전용 뷰 렌더링 */
-function renderSeriesChaptersView(group) {
-  const container = document.createElement('div');
-  container.className = 'shelf-episodes-view';
+/** 작품 화면: 표지·담기·정리 + 회차 목록 */
+function renderSeriesChaptersView(group, animeTab) {
+  const progress = readProgress();
+  const { resume, started, done, total } = seriesProgress(group.chapters, progress, readLastChapterId());
+  // 담기는 저장된 원본 객체로 한다 (화면용 복사본에는 parsed* 필드가 붙어 있다)
+  const target = state.chapters.find((c) => c.id === resume.id);
+  const savedCount = group.chapters.filter((c) => state.saved.has(c.id)).length;
 
-  const header = document.createElement('div');
-  header.className = 'shelf-episodes-header';
+  const container = element('div', 'shelf-episodes-view');
+  const header = element('div', 'shelf-episodes-header');
+  const cover = createCover(group, { anime: animeTab });
 
-  const backBtn = document.createElement('button');
-  backBtn.type = 'button';
-  backBtn.className = 'shelf-back-btn';
-  backBtn.innerHTML = `← 책장으로`;
-  backBtn.addEventListener('click', () => {
-    renderEpisodeList(null);
-  });
+  const head = element('div', 'series-head-text');
+  head.append(element('h3', '', group.seriesTitle));
+  const stats = [`${total}화`];
+  if (!animeTab) stats.push(`${done}화 다 읽음`);
+  if (savedCount) stats.push(`${savedCount}화 담김`);
+  head.append(element('p', 'hint', stats.join(' · ')));
 
-  const title = document.createElement('h3');
-  title.style.margin = '0';
-  title.style.fontSize = '15px';
-  title.style.fontWeight = '700';
-  title.textContent = `${group.seriesTitle} (${group.chapters.length}화)`;
+  const actions = element('div', 'series-actions');
+  const play = element('button', 'btn btn-primary');
+  play.type = 'button';
+  const verb = animeTab ? '보기' : started ? '이어 보기' : '읽기';
+  play.append(icon('play'), element('span', '', `${resume.parsedEpisodeLabel} ${verb}`));
+  play.addEventListener('click', () => readChapter(target, cover));
+  actions.append(play);
+  head.append(actions);
 
-  header.append(backBtn, title);
+  if (!animeTab) {
+    el.btnSave1.querySelector('span').textContent = `${resume.parsedEpisodeLabel} 담기`;
+    el.btnSave10.querySelector('span').textContent = `${resume.parsedEpisodeLabel}부터 10화 담기`;
+    el.btnSave1.disabled = el.btnSave10.disabled = !canSave(target);
+    el.btnSave1.onclick = () => batchSave(1, target);
+    el.btnSave10.onclick = () => batchSave(10, target);
+    head.append(el.seriesTools);
+  }
+
+  header.append(cover, head);
 
   // 편집 모드: 작품 전체 삭제. 회차별 삭제는 각 줄에 붙는다
   if (state.isShelfEditMode) {
-    header.append(makeDeleteButton('shelf-card-delete-action', '🗑️ 작품 전체 삭제', async () => {
+    header.append(makeDeleteButton('shelf-card-delete-action', '작품 전체 삭제', async () => {
       const ids = group.chapters.map((chapter) => chapter.id);
       if (await deleteFromShelf(ids, `${group.seriesTitle} ${ids.length}화`)) renderEpisodeList();
     }));
   }
 
-  const list = document.createElement('div');
-  list.className = 'shelf-ep-list';
-
+  const list = element('div', 'shelf-ep-list');
   for (const chapter of group.chapters) {
-    const isCurrent = chapter.id === state.currentId;
     const anime = isAnimeItem(chapter);
-    const readTo = readProgress()[chapter.id];
-    const savedRow = state.saved.get(chapter.id);
+    const status = anime ? 'unread' : chapterStatus(chapter, progress);
+    const saved = state.saved.has(chapter.id);
+    const current = chapter.id === resume.id && (started || chapter.id === state.currentId);
 
-    const item = document.createElement('div');
-    item.className = `shelf-ep-item${isCurrent ? ' is-current' : ''}`;
-
-    const info = document.createElement('div');
-    const epTitle = document.createElement('span');
-    epTitle.className = 'shelf-ep-title';
-    epTitle.textContent = chapter.parsedEpisodeLabel || chapter.title || '회차';
-
-    const epMeta = document.createElement('span');
-    epMeta.className = 'shelf-ep-meta';
-    epMeta.textContent = anime
+    const item = element('div', `shelf-ep-item is-${status}${current ? ' is-current' : ''}`);
+    const main = element('button', 'shelf-ep-main');
+    main.type = 'button';
+    const meta = anime
       ? chapter.episodeTitle || '애니라이프에서 재생'
-      : `${chapter.pages.length}장` + (readTo ? ` · ${readTo}쪽 읽음` : '') + (savedRow ? ` · 담김` : '');
+      : [`${chapter.pages.length}장`,
+        status === 'done' ? '다 읽음' : status === 'reading' ? `${progress[chapter.id]}쪽까지 읽음` : ''
+      ].filter(Boolean).join(' · ');
+    main.append(
+      element('span', 'shelf-ep-title', chapter.parsedEpisodeLabel || chapter.title || '회차'),
+      element('span', 'shelf-ep-meta', meta)
+    );
+    item.append(main);
 
-    info.append(epTitle, epMeta);
-
-    item.append(info);
+    if (current) item.append(element('span', 'ep-tag', '보던 화'));
+    else if (status === 'done') {
+      const mark = element('span', 'ep-mark');
+      mark.append(icon('check'));
+      mark.setAttribute('aria-hidden', 'true');
+      item.append(mark);
+    }
+    if (saved) {
+      const mark = element('span', 'ep-mark is-saved');
+      mark.append(icon('save'), element('span', '', '담김'));
+      item.append(mark);
+    }
 
     if (state.isShelfEditMode) {
       const label = chapter.parsedEpisodeLabel || chapter.title || '이 화';
@@ -1590,11 +1717,7 @@ function renderSeriesChaptersView(group) {
       }));
     }
 
-    item.addEventListener('click', () => {
-      openCatalogItem(chapter);
-      closeModal(el.modalEpisodes);
-    });
-
+    item.addEventListener('click', () => readChapter(chapter, cover));
     list.appendChild(item);
   }
 
@@ -1613,37 +1736,27 @@ function renderSeriesChaptersView(group) {
       group.chapters.filter((c) => c.sourceUrl).map((c) => [c.sourceUrl, c])
     );
 
-    const sectionTitle = document.createElement('div');
-    sectionTitle.className = 'shelf-ep-section';
-    sectionTitle.textContent = `사이트 전체 회차 ${siteLinks.length}화 · 불러옴 ${loadedByUrl.size}`;
-
-    const siteList = document.createElement('div');
-    siteList.className = 'shelf-ep-list';
+    const sectionTitle = element('div', 'shelf-ep-section',
+      `사이트 전체 회차 ${siteLinks.length}화 · 불러옴 ${loadedByUrl.size}`);
+    const siteList = element('div', 'shelf-ep-list');
 
     for (const link of siteLinks) {
       const loaded = loadedByUrl.get(link.url);
-
-      const row = document.createElement('div');
-      row.className = `shelf-ep-item${loaded ? '' : ' is-remote'}`;
-
-      const info = document.createElement('div');
-      const rowTitle = document.createElement('span');
-      rowTitle.className = 'shelf-ep-title';
-      rowTitle.textContent = link.label;
-
-      const rowMeta = document.createElement('span');
-      rowMeta.className = 'shelf-ep-meta';
-      rowMeta.textContent = loaded ? '불러옴' : '누르면 불러오기';
-
-      info.append(rowTitle, rowMeta);
-      row.append(info);
+      const row = element('div', `shelf-ep-item${loaded ? '' : ' is-remote'}`);
+      const main = element('button', 'shelf-ep-main');
+      main.type = 'button';
+      main.append(
+        element('span', 'shelf-ep-title', link.label),
+        element('span', 'shelf-ep-meta', loaded ? '불러옴' : '누르면 불러오기')
+      );
+      row.append(main);
 
       row.addEventListener('click', async () => {
-        closeModal(el.modalEpisodes);
         if (loaded) {
-          openCatalogItem(loaded);
+          readChapter(loaded, cover);
           return;
         }
+        closeModal(el.modalEpisodes);
         await loadEpisodeUrl(link.url);
       });
 
@@ -1653,7 +1766,7 @@ function renderSeriesChaptersView(group) {
     container.append(sectionTitle, siteList);
   }
 
-  el.epList.className = 'ep-list';
+  el.epList.className = '';
   el.epList.replaceChildren(container);
 }
 
@@ -1677,14 +1790,24 @@ function markSegmented(group, attr, value) {
   });
 }
 
-function applyPaper(paper) {
-  el.viewport.classList.remove('filter-amoled', 'filter-sepia', 'filter-contrast', 'filter-night');
-  if (paper && paper !== 'none') el.viewport.classList.add(`filter-${paper}`);
-}
+const PAPER_FILTERS = {
+  sepia: 'sepia(0.32) saturate(0.85) brightness(0.97)',
+  contrast: 'contrast(1.28) grayscale(0.12)',
+  night: 'brightness(0.72) contrast(1.06) sepia(0.14)',
+};
 
-function applyBrightness(value) {
-  el.viewport.style.filter = Number(value) === 100 ? '' : `brightness(${value}%)`;
-  el.brightnessOut.textContent = `${value}%`;
+/**
+ * 종이 색과 밝기를 함께 건다. 클래스로 걸면 리더가 다시 그릴 때 className 을 갈아
+ * 지워지고, 밝기의 inline filter 가 종이 색을 덮어썼다.
+ */
+function applyLook() {
+  const { paper, brightness } = state.settings;
+  el.viewport.dataset.paper = paper;
+  el.viewport.style.filter = [
+    PAPER_FILTERS[paper],
+    Number(brightness) === 100 ? '' : `brightness(${brightness}%)`,
+  ].filter(Boolean).join(' ');
+  el.brightnessOut.textContent = `${brightness}%`;
 }
 
 /* ==================================================================== */
@@ -1773,6 +1896,7 @@ async function submitImport() {
       await addChapter(harvested, 'import');
       el.rawInput.value = '';
       closeModal(el.modalImport);
+      closeModal(el.modalEpisodes); // 서재에서 불러왔으면 바로 읽는 화면으로
       toast(`${harvested.pages.length}장 불러왔습니다.`);
     } catch (err) {
       // 진단이 실려 왔으면 어느 필터가 걸렀는지 같이 보여준다.
@@ -1796,6 +1920,7 @@ async function submitImport() {
     await addChapter({ title: '붙여넣은 만화', targetUrl: null, pages }, 'paste');
     el.rawInput.value = '';
     closeModal(el.modalImport);
+    closeModal(el.modalEpisodes); // 서재에서 불러왔으면 바로 읽는 화면으로
     toast(`${pages.length}장 불러왔습니다.`);
   } catch (error) {
     toast(`저장 실패: ${error.message}`, { error: true });
@@ -1845,6 +1970,7 @@ async function handleFiles(files) {
 
     await addLocalChapter(result, files);
     closeModal(el.modalImport);
+    closeModal(el.modalEpisodes); // 서재에서 불러왔으면 바로 읽는 화면으로
   } catch (err) {
     toast(err.message, { error: true });
   } finally {
@@ -1895,6 +2021,7 @@ function wireEvents() {
       showTouchPulse(e);
       toggleChrome();
     } else if (!strip) {
+      hideChrome();
       (zone === 'left' ? el.tapLeft : el.tapRight).dispatchEvent(new MouseEvent('click', e));
     }
   });
@@ -1974,13 +2101,37 @@ function wireEvents() {
   });
 
   /* 모달 열기 */
-  el.btnEpList.addEventListener('click', () => {
-    renderEpisodeList(null);
-    openModal(el.modalEpisodes);
-  });
+  el.btnEpList.addEventListener('click', () => openLibrary(currentSeriesTitle()));
+  el.btnLibBack.addEventListener('click', () => renderEpisodeList(null));
   el.btnImport.addEventListener('click', () => openModal(el.modalImport));
+  el.btnLibImport.addEventListener('click', () => openModal(el.modalImport));
   el.btnReload.addEventListener('click', () => reloadCurrentChapter());
   el.btnSettings.addEventListener('click', () => openModal(el.modalSettings));
+  el.btnLibSettings.addEventListener('click', () => openModal(el.modalSettings));
+  document.getElementById('empty-settings').addEventListener('click', () => openModal(el.modalSettings));
+
+  el.btnMore.addEventListener('click', () => {
+    el.btnMoreSave1.disabled = el.btnMoreSave10.disabled = !canSave(currentChapter());
+    openModal(el.modalMore);
+  });
+  el.btnMoreSave1.addEventListener('click', () => batchSave(1));
+  el.btnMoreSave10.addEventListener('click', () => batchSave(10));
+  // 고르면 시트를 닫는다. 각 버튼의 동작은 위에서 따로 건다
+  el.modalMore.querySelectorAll('.menu-item').forEach((item) => {
+    item.addEventListener('click', () => closeModal(el.modalMore));
+  });
+
+  /* 읽기 시작하면(밀기·스크롤·쪽 넘김) 도구를 치운다 */
+  let touchStart = null;
+  el.viewport.addEventListener('touchstart', (e) => {
+    touchStart = e.touches[0];
+  }, { passive: true });
+  el.viewport.addEventListener('touchmove', (e) => {
+    const t = e.touches[0];
+    if (state.chromeVisible && touchStart
+      && Math.hypot(t.clientX - touchStart.clientX, t.clientY - touchStart.clientY) > 16) hideChrome();
+  }, { passive: true });
+  el.viewport.addEventListener('wheel', () => state.chromeVisible && hideChrome(), { passive: true });
 
   /* 모달 닫기 */
   document.querySelectorAll('.close-modal').forEach((btn) => {
@@ -1989,7 +2140,7 @@ function wireEvents() {
       if (modal) closeModal(modal);
     });
   });
-  document.querySelectorAll('.modal').forEach((modal) => {
+  document.querySelectorAll('.modal:not(.screen)').forEach((modal) => {
     modal.addEventListener('click', (e) => {
       if (e.target === modal) closeModal(modal);
     });
@@ -1999,12 +2150,8 @@ function wireEvents() {
   document.getElementById('empty-files').addEventListener('click', () => el.fileInput.click());
   document.getElementById('empty-import').addEventListener('click', () => openModal(el.modalImport));
 
-  /* 서재에 담기 & 링크 정리 */
-  el.btnSave1.addEventListener('click', () => batchSave(1));
-  el.btnSave10.addEventListener('click', () => batchSave(10));
-
+  /* 링크 정리 (담기 버튼은 작품 화면을 그릴 때 건다) */
   el.btnManageLinks.addEventListener('click', () => {
-    closeModal(el.modalEpisodes);
     openModal(el.modalLinkManage);
   });
 
@@ -2066,7 +2213,7 @@ function wireEvents() {
   wireSegmented(el.paperGroup, 'paper', (paper) => {
     state.settings.paper = paper;
     saveSettings();
-    applyPaper(paper);
+    applyLook();
   });
 
   wireSegmented(el.dirGroup, 'dir', (dir) => {
@@ -2078,7 +2225,7 @@ function wireEvents() {
 
   el.brightness.addEventListener('input', (e) => {
     state.settings.brightness = Number(e.target.value);
-    applyBrightness(e.target.value);
+    applyLook();
   });
   el.brightness.addEventListener('change', saveSettings);
 
@@ -2180,8 +2327,7 @@ function applySettingsToUI() {
     /* 저장소가 막힌 환경이면 빈 칸으로 둔다 */
   }
 
-  applyPaper(state.settings.paper);
-  applyBrightness(state.settings.brightness);
+  applyLook();
 }
 
 /**
@@ -2345,20 +2491,14 @@ async function bootApp() {
     showEmptyState();
   }
 
-  if (state.chapters.length > 0) {
-    renderEpisodeList();
-    openModal(el.modalEpisodes);
-  }
+  if (state.chapters.length > 0) openLibrary();
 
   showChrome();
 
   const updateVersionTags = (bundleId = '') => {
     const otaText = bundleId ? ` [${bundleId.replace(/^web-/, '').slice(0, 8)}]` : '';
     const label = `${APP_VERSION}${otaText}`;
-    ['ota-tag', 'ep-modal-ota-tag', 'empty-ota-tag'].forEach((id) => {
-      const tagEl = document.getElementById(id);
-      if (tagEl) tagEl.textContent = label;
-    });
+    document.getElementById('ota-tag').textContent = label;
   };
 
   updateVersionTags();
