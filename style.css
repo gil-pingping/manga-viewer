@@ -272,6 +272,10 @@ button {
   min-height: 40vh;
 }
 
+.load-failed img.manga-img {
+  visibility: hidden;
+}
+
 .load-failed .page-retry {
   display: block;
 }
