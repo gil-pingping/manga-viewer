@@ -13,6 +13,15 @@
  * 이제 다 순수 함수라 픽스처로 검증된다.
  */
 
+/** 화면 좌우 이 비율이 넘김 영역, 그 사이는 메뉴·확대 영역 */
+export const TAP_SIDE_RATIO = 0.26;
+
+/** 탭한 가로 위치가 어느 영역인가 */
+export function tapZone(x, width) {
+  if (x < width * TAP_SIDE_RATIO) return 'left';
+  return x > width * (1 - TAP_SIDE_RATIO) ? 'right' : 'center';
+}
+
 /** 폭이 높이보다 이만큼 크면 펼침(양면) 컷 */
 export const SPREAD_RATIO = 1.15;
 

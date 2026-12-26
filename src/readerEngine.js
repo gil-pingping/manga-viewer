@@ -18,6 +18,7 @@ import {
   nextIndex,
   prevIndex,
   isSpreadRatio,
+  tapZone,
 } from './core/layout.js';
 
 const MAX_CACHED_IMAGES = 40;
@@ -767,6 +768,12 @@ export class ReaderEngine {
     let stripStartedAtBottom = false;
     let lastStripWheelAt = -Infinity;
     let lastTapAt = 0;
+    let lastTouchAt = -Infinity;
+    // 좌우는 빠르게 두 번 눌러 두 장 넘기는 곳이라 확대를 걸지 않는다
+    const inCenter = (x) => {
+      const bounds = this.container.getBoundingClientRect();
+      return tapZone(x - bounds.left, bounds.width) === 'center';
+    };
 
     const touchStart = (e) => {
       if (e.touches.length === 2) {
@@ -847,13 +854,15 @@ export class ReaderEngine {
           Math.abs(dx) > SWIPE_THRESHOLD_PX &&
           this.getEffectiveMode() !== 'strip'
         ) {
-          // RTL 이면 왼쪽으로 밀 때 다음 장
-          const goNext = this.direction === 'RTL' ? dx < 0 : dx > 0;
+          // 탭 영역·넘김 효과와 같은 방향: RTL 은 다음 장이 왼쪽에 있어 오른쪽으로 밀어 끌어온다
+          const goNext = this.direction === 'RTL' ? dx > 0 : dx < 0;
           goNext ? this.nextPage() : this.prevPage();
         }
       }
       isDragging = false;
       stripStartedAtBottom = false;
+
+      lastTouchAt = performance.now();
 
       // 더블탭 줌 토글
       if (e.changedTouches.length === 1 && this.getEffectiveMode() !== 'strip') {
@@ -862,7 +871,7 @@ export class ReaderEngine {
           Math.abs(e.changedTouches[0].clientX - dragStartX) > 12 ||
           Math.abs(e.changedTouches[0].clientY - dragStartY) > 12;
 
-        if (!moved && now - lastTapAt < 300) {
+        if (!moved && now - lastTapAt < 300 && inCenter(dragStartX)) {
           this.isZoomed ? this.resetZoom() : this.setZoom(2.2);
           lastTapAt = 0;
         } else if (!moved) {
@@ -889,8 +898,10 @@ export class ReaderEngine {
     this.__stripWheelHandler = wheel;
 
     // 데스크톱 확인용: 더블클릭 줌
-    this.container.addEventListener('dblclick', () => {
-      if (this.getEffectiveMode() === 'strip') return;
+    this.container.addEventListener('dblclick', (e) => {
+      // 터치 두 번도 dblclick 을 만든다 — 위에서 이미 확대했으므로 되돌리면 안 된다
+      if (this.getEffectiveMode() === 'strip' || performance.now() - lastTouchAt < 1000) return;
+      if (!inCenter(e.clientX)) return;
       this.isZoomed ? this.resetZoom() : this.setZoom(2.2);
     });
   }

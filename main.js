@@ -17,6 +17,7 @@ import {
 } from './src/core/chapterNav.js';
 import { groupChaptersBySeries, parseSeriesAndEpisode } from './src/core/series.js';
 import { updateChapterDomain } from './src/core/linkManager.js';
+import { tapZone } from './src/core/layout.js';
 import { preloadChapterImages } from './src/core/cacheManager.js';
 import * as library from './src/library.js';
 import {
@@ -1780,13 +1781,22 @@ function wireEvents() {
     showTouchPulse(e);
     toggleChrome();
   });
+  /**
+   * 화면 탭은 전부 읽는 면에서 받는다. 예전엔 투명 버튼 레이어가 위를 덮어서
+   * 한 장·두 장 모드의 밀기·확대와 "다시 시도" 버튼이 눌리지 않았다.
+   * 투명 버튼은 키보드·화면 낭독용으로만 남아 있다.
+   */
   el.viewport.addEventListener('click', (e) => {
-    if (!el.viewport.classList.contains('mode-strip') || e.target.closest?.('button, a')) return;
+    if (e.target.closest?.('button, a')) return;
     const bounds = el.viewport.getBoundingClientRect();
-    const x = e.clientX - bounds.left;
-    if (x < bounds.width * 0.26 || x > bounds.width * 0.74) return;
-    showTouchPulse(e);
-    toggleChrome();
+    const zone = tapZone(e.clientX - bounds.left, bounds.width);
+    const strip = el.viewport.classList.contains('mode-strip');
+    if (zone === 'center') {
+      showTouchPulse(e);
+      toggleChrome();
+    } else if (!strip) {
+      (zone === 'left' ? el.tapLeft : el.tapRight).dispatchEvent(new MouseEvent('click', e));
+    }
   });
 
   /* 페이지 · 화 이동 */
@@ -1961,6 +1971,7 @@ function wireEvents() {
     state.settings.direction = dir;
     saveSettings();
     engine.setDirection(dir);
+    labelTapZones();
   });
 
   el.brightness.addEventListener('input', (e) => {
@@ -2046,7 +2057,14 @@ function wireEvents() {
 /* 시작                                                                  */
 /* ==================================================================== */
 
+function labelTapZones() {
+  const rtl = state.settings.direction === 'RTL';
+  el.tapLeft.setAttribute('aria-label', rtl ? '다음 페이지' : '이전 페이지');
+  el.tapRight.setAttribute('aria-label', rtl ? '이전 페이지' : '다음 페이지');
+}
+
 function applySettingsToUI() {
+  labelTapZones();
   markSegmented(el.modeGroup, 'mode', state.settings.mode);
   markSegmented(el.paperGroup, 'paper', state.settings.paper);
   markSegmented(el.dirGroup, 'dir', state.settings.direction);
