@@ -19,7 +19,7 @@
     "test": "node scripts/gen-proxy-token.mjs && node test/series-check.mjs && node test/episode-links-check.mjs && node test/image-rules-check.mjs && node test/layout-check.mjs && node test/webtoon-scroll-check.mjs && node test/chapter-nav-check.mjs && node test/injected-collector-check.mjs && node test/proxy-guard-check.mjs && node test/harvester-check.mjs && node test/anilife-collector-check.mjs && node test/anilife-media-check.mjs && node test/library-check.mjs && node test/library-offline-check.mjs && node test/catalog-store-check.mjs && node test/persistence-integration-check.mjs && node test/native-http-check.mjs && node test/image-warmup-check.mjs && node test/page-collector-check.mjs && node test/ota-check.mjs && node test/gesture-check.mjs && node test/open-chrome-check.mjs && node test/resume-check.mjs && node test/local-file-check.mjs && node test/series-jump-check.mjs"
   },
   "devDependencies": {
-    "@capacitor/android": "^8.5.0",
+    "@capacitor/android": "~8.5.3",
     "@capacitor/cli": "^8.5.0",
     "playwright-core": "^1.62.1",
     "vite": "^8.2.0",
