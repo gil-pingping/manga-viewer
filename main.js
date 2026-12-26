@@ -18,6 +18,7 @@ import {
 import { groupChaptersBySeries, parseSeriesAndEpisode } from './src/core/series.js';
 import { updateChapterDomain } from './src/core/linkManager.js';
 import { tapZone } from './src/core/layout.js';
+import { openInChrome, webUrl } from './src/platform/openExternal.js';
 import { preloadChapterImages } from './src/core/cacheManager.js';
 import * as library from './src/library.js';
 import {
@@ -163,6 +164,7 @@ const el = {
   btnImport: $('btn-import'),
   btnReload: $('btn-reload'),
   btnSettings: $('btn-settings'),
+  btnChrome: $('btn-chrome'),
 
   btnPrevEp: $('btn-prev-ep'),
   btnNextEp: $('btn-next-ep'),
@@ -231,6 +233,12 @@ function setBusy(on, text = '불러오는 중…') {
 /* 목록 탐색 판단은 core/chapterNav 에 있다 (순수 함수라 테스트된다) */
 function currentChapter() {
   return findChapter(state.chapters, state.currentId);
+}
+
+/** 지금 화면에 보이는 화의 원본 주소. 정주행 중엔 처음 연 화와 다를 수 있다 */
+function visibleSourceUrl() {
+  const id = engine?.getPageInfo().chapterId || state.currentId;
+  return findChapter(state.chapters, id)?.sourceUrl;
 }
 
 function isAnimeItem(item) {
@@ -955,6 +963,8 @@ function initEngine() {
       el.slider.max = String(Math.max(1, info.totalPages));
       el.slider.value = String(info.currentPageNum);
       el.indicator.textContent = `${info.currentPageNum} / ${info.totalPages}`;
+      // 파일로 넣은 화는 열 원본 주소가 없다
+      el.btnChrome.classList.toggle('is-hidden', !webUrl(visibleSourceUrl()));
       if (ownerId) {
         saveProgress(ownerId, info.currentPageNum);
         saveLastChapterId(ownerId);
@@ -1861,6 +1871,8 @@ function wireEvents() {
   el.btnAutoplay.addEventListener('click', toggleBingeMode);
 
   el.btnZoomReset.addEventListener('click', () => engine.resetZoom());
+
+  el.btnChrome.addEventListener('click', () => openInChrome(visibleSourceUrl()));
 
   el.btnFullscreen.addEventListener('click', async () => {
     try {
