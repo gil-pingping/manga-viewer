@@ -212,9 +212,36 @@ const el = {
 /* 알림 · 로딩                                                           */
 /* ==================================================================== */
 
-function toast(text, { error = false, duration } = {}) {
+/** 작품이 다르다고 멈춘 이동. 판정이 틀렸을 때를 위해 그대로 여는 길을 둔다 */
+function toastSeriesJump(err) {
+  toast(err.message, {
+    error: true,
+    duration: 20000,
+    action: {
+      label: '그래도 다음 화 열기',
+      run: async () => {
+        const chapter = await storeHarvestedChapter(err.harvested, 'import');
+        await openChapter(chapter.id, 1);
+      },
+    },
+  });
+}
+
+function toast(text, { error = false, duration, action } = {}) {
   clearTimeout(toastTimer);
   el.toast.textContent = text;
+  el.toast.classList.toggle('has-action', !!action);
+  if (action) {
+    const button = document.createElement('button');
+    button.type = 'button';
+    button.className = 'btn toast-action';
+    button.textContent = action.label;
+    button.addEventListener('click', () => {
+      el.toast.classList.remove('show', 'has-action');
+      action.run();
+    });
+    el.toast.append(button);
+  }
   el.toast.classList.toggle('is-error', error);
   el.toast.classList.add('show');
   toastTimer = setTimeout(
@@ -611,13 +638,14 @@ async function storeHarvestedChapter(harvested, idPrefix, from = null) {
    * 주소 추측으로 내려갔고, toon(작품 id)이 185 로 올라가 호박장군 41화가
    * "다음 화"로 열렸다. 조용히 다른 작품을 보여주는 게 최악이다.
    */
-  if (from && !isSameSeries(harvested?.title, from.title)) {
+  if (from && !isSameSeries(harvested?.title, from.title, harvested?.targetUrl, from.sourceUrl)) {
     const other = parseSeriesAndEpisode(harvested?.title || '').seriesTitle;
     const err = new Error(
       `사이트가 준 인접 화 링크가 다른 작품("${other}")으로 이어집니다.\n`
-      + '회차 목록에서 골라 주세요.'
+      + '같은 만화가 맞으면 아래 버튼을 눌러 주세요.'
     );
     err.seriesJump = true; // 정주행은 이 실패만 사용자에게 알린다
+    err.harvested = harvested;
     throw err;
   }
 
@@ -800,7 +828,7 @@ function ensureBingeAhead() {
     return next;
   })().catch((err) => {
     // 작품이 바뀌는 링크는 조용히 넘기면 정주행이 이유 없이 멈춘 것으로 보인다
-    if (err.seriesJump) toast(err.message, { error: true, duration: 12000 });
+    if (err.seriesJump) toastSeriesJump(err);
     console.debug('[정주행] 다음 화는 경계에서 다시 시도합니다.', err.message);
     return null;
   });
@@ -854,7 +882,8 @@ async function goChapter(delta) {
     await addChapter(harvested, 'import', from);
     toast(`${harvested.pages.length}장 불러왔습니다.`);
   } catch (err) {
-    toast(err.message + formatDiagnosis(err.diagnosis), { error: true, duration: 20000 });
+    if (err.seriesJump) toastSeriesJump(err);
+    else toast(err.message + formatDiagnosis(err.diagnosis), { error: true, duration: 20000 });
   } finally {
     if (busy) setBusy(false);
     chapterNavigationBusy = false;
@@ -925,7 +954,7 @@ async function batchSave(count) {
       setBusy(true, `${done + 1}/${count}화 불러오는 중…`);
       const harvested = await UrlHarvester.fetchFromUrl(chapter.nextUrl);
       // 다음 화 주소가 다른 작품으로 튀면(실측: toon +1) 남의 작품을 서재에 담게 된다
-      if (!isSameSeries(harvested?.title, chapter.title)) {
+      if (!isSameSeries(harvested?.title, chapter.title, harvested?.targetUrl, chapter.sourceUrl)) {
         stopReason = '다음 화 링크가 다른 작품으로 이어져 여기서 멈췄습니다. 회차 목록에서 담아 주세요.';
         break;
       }

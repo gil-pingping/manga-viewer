@@ -682,6 +682,15 @@ button {
   transform: translate(-50%, 0);
 }
 
+.toast.show.has-action {
+  pointer-events: auto;
+}
+
+.toast-action {
+  display: block;
+  margin-top: 8px;
+}
+
 .toast.is-error {
   border-color: rgba(240, 113, 120, 0.42);
   border-radius: var(--r-md);

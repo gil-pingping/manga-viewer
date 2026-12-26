@@ -1,4 +1,4 @@
-import { parseSeriesAndEpisode } from './series.js';
+import { parseSeriesAndEpisode, workKey } from './series.js';
 
 /**
  * 챕터 목록 탐색 — 순수 함수.
@@ -29,7 +29,12 @@ import { parseSeriesAndEpisode } from './series.js';
  * 막으면 번호 표기가 없는 사이트에서 정상 이동까지 죽는다. 막는 건
  * "양쪽 다 회차 번호가 읽히는데 작품명이 다르다" 는 확실한 경우뿐이다.
  */
-export function isSameSeries(titleA, titleB) {
+export function isSameSeries(titleA, titleB, urlA, urlB) {
+  // 주소에 작품 번호가 있으면 그것이 제목보다 확실하다 (같으면 통과, 다르면 차단)
+  const workA = workKey(urlA);
+  const workB = workKey(urlB);
+  if (workA && workB) return workA === workB;
+
   const a = parseSeriesAndEpisode(titleA || '');
   const b = parseSeriesAndEpisode(titleB || '');
   if (!(a.episodeNum > 0) || !(b.episodeNum > 0)) return true;

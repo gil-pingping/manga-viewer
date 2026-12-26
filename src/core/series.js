@@ -53,6 +53,21 @@ export function parseSeriesAndEpisode(rawTitle) {
     if (head) seriesTitle = head;
   }
 
+  /**
+   * 나뉜 회차: "17-1화", "17-2화" (뒤가 앞보다 크지 않아 범위가 아니다).
+   * 못 읽으면 "1화"만 회차로 잡히고 "17" 이 작품명에 붙어서, 16화 → 17-1화가
+   * "다른 작품" 으로 막혔다 (뉴토키 실측).
+   */
+  if (range && !rangeLabel) {
+    const [text, whole, part] = range;
+    if (text.includes('-')) {
+      episodeNum = parseFloat(whole) + parseFloat(part) / 100;
+      rangeLabel = `${whole}-${part}화`;
+      episodeHead = title.substring(0, range.index).replace(/[\s\-_:|]+$/, '').trim();
+      if (episodeHead) seriesTitle = episodeHead;
+    }
+  }
+
   for (const pattern of rangeLabel ? [] : epPatterns) {
     const match = title.match(pattern);
     if (match) {
@@ -303,6 +318,23 @@ export function cleanSeriesName(name) {
     .trim() || '미분류 만화';
 }
 
+/**
+ * 주소가 `…/<종류>/<작품 번호>/<화 번호>` 꼴이면 작품을 가리키는 키를 준다.
+ * 제목 표기는 화마다 흔들리지만 이 번호는 안 흔들린다. 화 번호는 1씩 늘지 않으므로
+ * 더해서 주소를 만들면 안 된다. 도메인 끝 숫자(newtoki1 → newtoki2)는 무시한다.
+ * 번호가 3자리 미만이면 게시판 번호일 수 있어 작품으로 치지 않는다.
+ */
+export function workKey(rawUrl) {
+  try {
+    const url = new URL(rawUrl);
+    const match = url.pathname.match(/^(.*\/[a-z_-]+)\/(\d{3,})\/\d+\/?$/i);
+    if (!match) return null;
+    return `${url.hostname.replace(/\d+(?=\.)/, '')}${match[1]}/${match[2]}`;
+  } catch {
+    return null;
+  }
+}
+
 /** 챕터 목록을 시리즈(작품)별로 그룹핑 */
 export function groupChaptersBySeries(chapters) {
   const groups = new Map();
@@ -310,9 +342,18 @@ export function groupChaptersBySeries(chapters) {
   // 예전 버전이 심어둔 데모 레코드만 거른다. 제목으로 거르면 진짜 작품이 사라진다
   const filtered = (chapters || []).filter((c) => c && !c.isDemo && !c.id?.startsWith('demo-'));
 
+  // 작품 번호가 같으면 제목이 달라도 한 칸. 주소 없는 화는 제목으로 따라 붙는다
+  const titleByWork = new Map();
+  for (const chapter of filtered) {
+    const key = workKey(chapter.sourceUrl);
+    if (key && !titleByWork.has(key)) {
+      titleByWork.set(key, parseSeriesAndEpisode(chapter.title || '').seriesTitle);
+    }
+  }
+
   for (const chapter of filtered) {
     const parsed = parseSeriesAndEpisode(chapter.title || '');
-    const seriesKey = parsed.seriesTitle;
+    const seriesKey = titleByWork.get(workKey(chapter.sourceUrl)) ?? parsed.seriesTitle;
 
     if (!groups.has(seriesKey)) {
       groups.set(seriesKey, {
