@@ -20,7 +20,30 @@ try {
   await page.waitForTimeout(800);
   assert.equal(await indicator(), '1 / 6', '다음 화는 처음부터');
 
-  console.log('✓ resume: 다시 불러오기 · 다음 화');
+  // 긴 컷 중간에서 앱을 다시 켠다
+  await app.importUrl(chapterUrl('webtoon', 1));
+  await app.setMode('strip');
+  await page.waitForFunction(() => document.querySelectorAll('.manga-strip-page.is-loaded').length >= 3);
+  const where = () => page.evaluate(() => {
+    const top = document.getElementById('manga-container').getBoundingClientRect().top;
+    const cut = document.querySelector('.manga-strip-page[data-index="2"]').getBoundingClientRect();
+    return Math.round(top - cut.top);
+  });
+  await page.evaluate(() => {
+    const box = document.getElementById('manga-container');
+    const cut = box.querySelector('[data-index="2"]');
+    box.scrollTo({ top: cut.offsetTop + 1500, behavior: 'instant' });
+  });
+  await page.waitForTimeout(800);
+  const before = await where();
+  assert.ok(Math.abs(before - 1500) < 5, `준비: ${before}`);
+  await app.reload();
+  await app.closeModals();
+  await page.waitForTimeout(800);
+  const after = await where();
+  assert.ok(Math.abs(after - before) < 5, `컷 안 위치 ${before} → ${after}`);
+
+  console.log('✓ resume: 다시 불러오기 · 다음 화 · 웹툰 컷 안 위치');
 } finally {
   await app.close();
 }

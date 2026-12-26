@@ -58,6 +58,8 @@ import {
   forgetProgress,
   queueStateWrite,
   flushStateWrites,
+  readStripOffset,
+  saveStripOffset,
   CHROME_IDLE_MS,
 } from './src/state.js';
 
@@ -353,7 +355,7 @@ function revokeObjectUrls() {
  */
 let openToken = 0;
 
-async function openChapter(chapterId, pageNumber) {
+async function openChapter(chapterId, pageNumber, offset) {
   const chapter = state.chapters.find((c) => c.id === chapterId);
   if (!chapter) return;
 
@@ -419,7 +421,8 @@ async function openChapter(chapterId, pageNumber) {
   // 그 안에서 미리 받기를 찾는다 — 뒤에 걸면 같은 화를 두 번 수집하고 한쪽이 거절당한다.
   prefetchNextChapter(chapter);
   warmedForChapterId = null; // 다시 연 화도 끝 근처에서 다음 화를 다시 받아둔다
-  engine.loadChapter(forEngine, startAt);
+  // 화를 넘겨 여는 것(pageNumber 지정)은 그 장 맨 위부터
+  engine.loadChapter(forEngine, startAt, offset ?? (pageNumber == null ? readStripOffset(chapter.id, startAt) : 0));
   preloadBrowserImages(forEngine);
   if (bingeEnabled) ensureBingeAhead();
 }
@@ -564,6 +567,7 @@ async function reloadCurrentChapter({ silent = false } = {}) {
   }
 
   const keepPage = engine?.getPageInfo()?.currentPageNum ?? 1;
+  const keepOffset = engine?.getStripOffset() ?? 0;
   try {
     setBusy(true, '이 화를 다시 수집하는 중…');
     const harvested = await UrlHarvester.fetchFromUrl(chapter.sourceUrl, {
@@ -574,7 +578,7 @@ async function reloadCurrentChapter({ silent = false } = {}) {
     rememberEpisodeLinks(harvested, updated);
     saveRecentChapters(chapters);
     await persistCatalogItem(updated);
-    await openChapter(updated.id, Math.min(keepPage, harvested.pages.length));
+    await openChapter(updated.id, Math.min(keepPage, harvested.pages.length), keepOffset);
     toast(`이미지 ${harvested.pages.length}장을 새로 받아왔습니다.`);
   } catch (err) {
     toast(err.message + formatDiagnosis(err.diagnosis), { error: true, duration: 20000 });
@@ -942,6 +946,10 @@ async function batchSave(count) {
 /* 엔진                                                                  */
 /* ==================================================================== */
 
+function saveReadingOffset(info) {
+  if (info?.chapterId) saveStripOffset(info.chapterId, info.currentPageNum, engine.getStripOffset());
+}
+
 function initEngine() {
   engine = new ReaderEngine({
     container: el.viewport,
@@ -949,6 +957,7 @@ function initEngine() {
     direction: state.settings.direction,
     transitionType: state.settings.transition,
     resolvePageUrl: (page) => imageWarmup.resolve(page),
+    onPositionChange: saveReadingOffset,
 
     onPageChange: (info) => {
       const ownerId = info.chapterId || state.currentId;
@@ -2055,6 +2064,7 @@ function wireEvents() {
     if (info?.chapterId) {
       saveLastChapterId(info.chapterId);
       saveProgress(info.chapterId, info.currentPageNum);
+      if (!engine.isResuming()) saveReadingOffset(info);
     }
     saveRecentChapters(state.chapters);
   };

@@ -50,6 +50,8 @@ export class ReaderEngine {
     this.measuredRatios = [];
 
     this.onPageChange = options.onPageChange || (() => {});
+    this.onPositionChange = options.onPositionChange || (() => {});
+    this.__resume = null; // 되찾는 중인 컷 안 위치 { index, offset }
     this.onEpisodeEnd = options.onEpisodeEnd || (() => {});
     this.onZoomChange = options.onZoomChange || (() => {});
     this.onImageFailure = options.onImageFailure || (() => {});
@@ -98,12 +100,14 @@ export class ReaderEngine {
   /* 챕터 로드                                                           */
   /* ------------------------------------------------------------------ */
 
-  loadChapter(episodeData, initialPageNum = 1) {
+  loadChapter(episodeData, initialPageNum = 1, offset = 0) {
     this.episode = episodeData;
     const segment = this.createSegment(episodeData, 0);
     this.segments = [segment];
     this.pages = this.cloneChapterPages(episodeData, segment);
     this.currentIndex = clamp(initialPageNum - 1, 0, Math.max(0, this.pages.length - 1));
+
+    this.__resume = offset ? { index: this.currentIndex, offset } : null;
 
     this.releaseImageCache();
     this.measuredRatios = [];
@@ -346,6 +350,9 @@ export class ReaderEngine {
       }
     }
 
+    // 컷 안 위치는 그 컷이 실제 높이를 가진 뒤에야 맞는다
+    if (this.__resume?.index === index && this.getEffectiveMode() === 'strip') this.applyResume();
+
     // 비율 추가가 auto 판정을 실제로 바꿀 때만 다시 그린다.
     // 예전엔 auto 모드에서 이미지가 로드될 때마다 전체 재렌더를 돌려서
     // 연속 스크롤이 읽는 중에 계속 튀었다 (재렌더가 스크롤 위치를 앵커로 되돌린다).
@@ -471,6 +478,7 @@ export class ReaderEngine {
     if (this.getEffectiveMode() === 'strip') {
       this.currentIndex = target;
       this.__stripAnchorIndex = null; // 사용자가 직접 이동했다 — 늦은 재앵커로 되돌리지 않는다
+      this.__resume = null;
       this.scrollStripToIndex(target);
       this.emitPageChange();
       return;
@@ -576,6 +584,31 @@ export class ReaderEngine {
     // 이 인덱스로 다시 앵커한다 (안 그러면 위쪽이 자라며 읽던 페이지가 밀린다)
     this.__stripAnchorIndex = this.currentIndex;
     this.scrollStripToIndex(this.currentIndex);
+    // 컷이 이미 받아져 있으면 load 가 다시 오지 않는다
+    if (this.container.querySelector(`[data-index="${this.__resume?.index}"].is-loaded`)) this.applyResume();
+  }
+
+  applyResume() {
+    const { index, offset } = this.__resume;
+    const cut = this.container.querySelector(`[data-index="${index}"]`);
+    if (!cut) return;
+    this.__resume = null;
+    this.__stripAnchorIndex = null;
+    // scrollTop 대입은 CSS 의 부드러운 스크롤을 타서 더해지지 않는다
+    this.container.scrollTo({ top: cut.offsetTop + offset * cut.offsetHeight, behavior: 'instant' });
+  }
+
+  /** 화면 위끝이 지금 컷의 어디인가 (컷 높이 비율, 컷이 아래에 있으면 음수) */
+  getStripOffset() {
+    if (this.getEffectiveMode() !== 'strip') return 0;
+    const cut = this.container.querySelector(`[data-index="${this.currentIndex}"]`);
+    if (!cut?.offsetHeight) return 0;
+    return (this.container.scrollTop - cut.offsetTop) / cut.offsetHeight;
+  }
+
+  /** 아직 되찾는 중이면 지금 스크롤 값은 저장할 게 못 된다 */
+  isResuming() {
+    return this.__resume != null;
   }
 
   createStripPage(page, index) {
@@ -690,6 +723,14 @@ export class ReaderEngine {
   /* ------------------------------------------------------------------ */
 
   setupStripTracking() {
+    // 긴 컷 안에서는 장 번호가 안 바뀐다. 스크롤이 멎으면 위치를 따로 알린다
+    let idle;
+    this.container?.addEventListener('scroll', () => {
+      clearTimeout(idle);
+      idle = setTimeout(() => {
+        if (this.getEffectiveMode() === 'strip' && !this.isResuming()) this.onPositionChange(this.getPageInfo());
+      }, 300);
+    }, { passive: true });
     if (!('IntersectionObserver' in window)) return;
 
     this.stripObserver = new IntersectionObserver(
@@ -803,7 +844,10 @@ export class ReaderEngine {
         const t = e.touches[0];
         const dx = t.clientX - dragStartX;
         const dy = t.clientY - dragStartY;
-        if (Math.abs(dy) > 12 && Math.abs(dy) > Math.abs(dx)) this.__stripAnchorIndex = null;
+        if (Math.abs(dy) > 12 && Math.abs(dy) > Math.abs(dx)) {
+          this.__stripAnchorIndex = null;
+          this.__resume = null;
+        }
       }
 
       if (isPinching && e.touches.length === 2) {

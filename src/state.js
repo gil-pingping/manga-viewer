@@ -31,6 +31,8 @@ import { getKv, putKv } from './catalogStore.js';
 export const PROGRESS_KEY = 'mangaViewer.progress';
 export const SETTINGS_KEY = 'mangaViewer.settings';
 export const LAST_CHAPTER_KEY = 'mangaViewer.lastChapterId';
+/** 웹툰 컷 안 위치. 읽은 장(progress)의 형식은 그대로 두어 이전 버전이 읽을 수 있다 */
+export const OFFSET_KEY = 'mangaViewer.offset';
 export const RECENT_CHAPTERS_KEY = 'mangaViewer.recentChapters';
 export const CHROME_IDLE_MS = 3200;
 
@@ -38,6 +40,7 @@ let writeTail = Promise.resolve();
 let writeFailure = null;
 let progressState = null;
 let lastChapterIdState = null;
+let offsetState = null;
 
 /** IndexedDB 쓰기를 호출 순서대로 직렬화한다. unload 완료 여부에는 기대지 않는다. */
 export function queueStateWrite(work) {
@@ -118,8 +121,33 @@ export function saveProgress(chapterId, pageNumber) {
   return queueStateWrite(() => putKv('progress', all));
 }
 
+function readOffsets() {
+  offsetState ||= parsedObject(localValue(OFFSET_KEY)) || {};
+  return offsetState;
+}
+
+/** 저장할 때의 장과 다르면 그 위치는 낡은 것이다 */
+export function readStripOffset(chapterId, pageNumber) {
+  const [page, offset] = readOffsets()[chapterId] || [];
+  return page === pageNumber && Number.isFinite(offset) ? offset : 0;
+}
+
+export function saveStripOffset(chapterId, pageNumber, offset) {
+  if (!chapterId) return;
+  const all = { ...readOffsets(), [chapterId]: [pageNumber, Math.round(offset * 10000) / 10000] };
+  offsetState = all;
+  setLocalValue(OFFSET_KEY, JSON.stringify(all));
+  return queueStateWrite(() => putKv('stripOffset', all));
+}
+
 /** 서재에서 지운 화의 읽은 위치를 버린다 */
 export function forgetProgress(chapterIds) {
+  const offsets = { ...readOffsets() };
+  for (const id of chapterIds || []) delete offsets[id];
+  offsetState = offsets;
+  setLocalValue(OFFSET_KEY, JSON.stringify(offsets));
+  queueStateWrite(() => putKv('stripOffset', offsets));
+
   const all = readProgress();
   let changed = false;
   for (const id of chapterIds || []) {
@@ -253,11 +281,13 @@ function parsedObject(raw) {
  * 쓰이므로(localStorage → kv) kv 가 있으면 그게 최신이거나 같다.
  */
 export async function restoreStateFromKv(state) {
-  const [kvSettings, kvProgress, kvLastChapterId] = await Promise.all([
+  const [kvSettings, kvProgress, kvLastChapterId, kvOffsets] = await Promise.all([
     getKv('settings'),
     getKv('progress'),
     getKv('lastChapterId'),
+    getKv('stripOffset'),
   ]);
+  if (kvOffsets && typeof kvOffsets === 'object') offsetState = { ...kvOffsets };
 
   const localSettings = parsedObject(localValue(SETTINGS_KEY));
   if (kvSettings && typeof kvSettings === 'object') {
