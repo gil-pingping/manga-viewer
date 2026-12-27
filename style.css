@@ -985,6 +985,57 @@ textarea.field {
   font-size: 14px;
 }
 
+.mark-row {
+  display: flex;
+  gap: 14px;
+  padding-bottom: 6px;
+  overflow-x: auto;
+  overscroll-behavior-x: contain;
+}
+
+.mark-card {
+  display: flex;
+  flex: 0 0 120px;
+  flex-direction: column;
+  align-items: stretch;
+  gap: 8px;
+}
+
+.mark-open {
+  display: flex;
+  flex-direction: column;
+  gap: 6px;
+  text-align: left;
+}
+
+.mark-thumb {
+  display: grid;
+  width: 120px;
+  height: 160px;
+  place-items: center;
+  overflow: hidden;
+  border-radius: 10px;
+  background: var(--surface-2);
+  object-fit: cover;
+  object-position: top;
+}
+
+.mark-title,
+.mark-meta {
+  overflow: hidden;
+  font-size: 14px;
+  white-space: nowrap;
+  text-overflow: ellipsis;
+}
+
+.mark-title {
+  font-weight: 700;
+}
+
+.mark-meta {
+  color: var(--text-muted);
+}
+
 .ebook-shelf {
   display: grid;
   grid-template-columns: repeat(auto-fill, minmax(170px, 1fr));

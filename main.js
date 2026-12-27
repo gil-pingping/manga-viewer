@@ -8,6 +8,7 @@ import { buildAnilifePlayback, decryptAnilifeMedia } from './src/collect/anilife
 import { AnimePlayer } from './src/ui/animePlayer.js';
 import { createScrubPreview } from './src/ui/scrubPreview.js';
 import { createAutoScroll } from './src/ui/autoScroll.js';
+import { addBookmark, loadBookmarks, makeThumb, saveBookmarks } from './src/bookmarks.js';
 import { ReaderEngine } from './src/readerEngine.js';
 import {
   findChapter,
@@ -182,6 +183,7 @@ const el = {
   btnFullscreen: $('btn-fullscreen'),
   btnMore: $('btn-more'),
   btnAutoScroll: $('btn-auto-scroll'),
+  btnBookmark: $('btn-bookmark'),
   autoBar: $('auto-bar'),
   btnMoreSave1: $('btn-more-save1'),
   btnMoreSave10: $('btn-more-save10'),
@@ -404,6 +406,7 @@ function revokeObjectUrls() {
 let openToken = 0;
 let scrubPreview = null;
 let autoScroll = null;
+let bookmarks = [];
 
 /** 위쪽 제목 옆 화 표시. 주소로 연 화의 기본 이름 "불러옴" 은 알려주는 게 없고 제목 자리만 먹는다 */
 function chapterBadge(label) {
@@ -1540,6 +1543,89 @@ function renderEpisodeList(series) {
   el.libScroll.scrollTop = scrollTop;
 }
 
+/** 지금 보는 쪽을 책갈피에 담는다 */
+async function bookmarkCurrentPage() {
+  const info = engine?.getPageInfo();
+  // findChapter 는 못 찾으면 첫 화를 돌려주므로 여기서는 쓰지 않는다
+  const chapter = state.chapters.find((c) => c.id === info?.chapterId);
+  if (!chapter) return;
+  const offset = engine.getStripOffset();
+  const img = el.viewport.querySelector(`[data-index="${info.currentIndex}"] img.manga-img`);
+  const { seriesTitle, episodeLabel } = parseSeriesAndEpisode(chapter.title || '');
+  const next = addBookmark(bookmarks, {
+    id: `${chapter.id}:${info.currentPageNum}`,
+    chapterId: chapter.id,
+    page: info.currentPageNum,
+    offset,
+    series: seriesTitle,
+    label: episodeLabel,
+    sourceUrl: chapter.sourceUrl || null,
+    thumb: makeThumb(img, offset),
+    createdAt: Date.now(),
+  });
+  try {
+    await saveBookmarks(next);
+    bookmarks = next;
+    toast(`${info.currentPageNum}쪽을 책갈피에 담았습니다. 서재에서 볼 수 있습니다.`);
+  } catch {
+    toast('책갈피를 저장하지 못했습니다.', { error: true });
+  }
+}
+
+/** 책갈피의 그 쪽으로. 서재에서 지운 화는 원본 주소에서 다시 불러온다 */
+async function openBookmark(mark) {
+  let chapter = state.chapters.find((c) => c.id === mark.chapterId)
+    || state.chapters.find((c) => mark.sourceUrl && c.sourceUrl === mark.sourceUrl);
+  closeModal(el.modalEpisodes);
+  try {
+    if (!chapter) {
+      if (!mark.sourceUrl) throw new Error('이 화는 지워져서 다시 열 수 없습니다.');
+      setBusy(true, '책갈피 불러오는 중…');
+      chapter = await storeHarvestedChapter(await UrlHarvester.fetchFromUrl(mark.sourceUrl), 'import');
+    }
+    await openChapter(chapter.id, Math.min(mark.page, chapter.pages.length), mark.offset || 0);
+  } catch (err) {
+    toast(err.message, { error: true, duration: 10000 });
+  } finally {
+    setBusy(false);
+  }
+}
+
+function buildBookmarkRow() {
+  const row = element('div', 'mark-row');
+  for (const mark of bookmarks) {
+    const card = element('div', 'mark-card');
+    const open = element('button', 'mark-open');
+    open.type = 'button';
+    let thumb;
+    if (mark.thumb) {
+      thumb = element('img', 'mark-thumb');
+      thumb.src = mark.thumb;
+      thumb.alt = '';
+      thumb.loading = 'lazy';
+    } else {
+      thumb = element('span', 'mark-thumb', `${mark.page}쪽`);
+    }
+    open.append(
+      thumb,
+      element('span', 'mark-title', mark.series || '만화'),
+      element('span', 'mark-meta', `${mark.label || ''} ${mark.page}쪽`.trim())
+    );
+    open.addEventListener('click', () => openBookmark(mark));
+    card.append(open);
+    if (state.isShelfEditMode) {
+      card.append(makeDeleteButton('shelf-ep-del', '삭제', async () => {
+        const next = bookmarks.filter((item) => item.id !== mark.id);
+        await saveBookmarks(next);
+        bookmarks = next;
+        renderEpisodeList();
+      }));
+    }
+    row.append(card);
+  }
+  return row;
+}
+
 /** 책장: 맨 위 "이어 보기" 하나, 아래는 표지 격자 */
 function renderShelf(seriesGroups, chapters, animeTab) {
   const progress = readProgress();
@@ -1548,6 +1634,12 @@ function renderShelf(seriesGroups, chapters, animeTab) {
 
   const hero = buildContinueCard(seriesGroups, chapters);
   if (hero) elements.push(hero);
+
+  if (!animeTab && bookmarks.length) {
+    const heading = element('h2', 'shelf-section', '책갈피');
+    heading.append(element('small', '', `${bookmarks.length}곳`));
+    elements.push(heading, buildBookmarkRow());
+  }
 
   const grid = element('div', 'ebook-shelf');
   for (const group of seriesGroups) {
@@ -2112,8 +2204,10 @@ function wireEvents() {
   el.btnMore.addEventListener('click', () => {
     el.btnMoreSave1.disabled = el.btnMoreSave10.disabled = !canSave(currentChapter());
     el.btnAutoScroll.classList.toggle('is-hidden', !el.viewport.classList.contains('mode-strip'));
+    el.btnBookmark.disabled = !currentChapter() || isAnimeItem(currentChapter());
     openModal(el.modalMore);
   });
+  el.btnBookmark.addEventListener('click', bookmarkCurrentPage);
   el.btnMoreSave1.addEventListener('click', () => batchSave(1));
   el.btnMoreSave10.addEventListener('click', () => batchSave(10));
   // 고르면 시트를 닫는다. 각 버튼의 동작은 위에서 따로 건다
@@ -2482,6 +2576,7 @@ async function boot() {
 async function bootApp() {
   await restoreStateFromKv(state);
   await loadCatalogIntoList();
+  bookmarks = await loadBookmarks().catch(() => []);
 
   initEngine();
   applySettingsToUI();
