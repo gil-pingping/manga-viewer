@@ -61,7 +61,8 @@ export function contentInsets(rgba, width, height) {
 /** 읽어 온 그림의 여백을 재서 --crop 에 적는다. 실패하면(다른 출처 등) 그대로 둔다 */
 export async function markMargins(img) {
   try {
-    if (!img.naturalWidth) return;
+    // 긴 웹툰 컷은 재지 않는다 — 픽셀이 많아 스크롤이 버벅인다
+    if (!img.naturalWidth || img.naturalHeight > img.naturalWidth * 2.5) return;
     const width = 200;
     const height = Math.round((width * img.naturalHeight) / img.naturalWidth);
     const bitmap = await createImageBitmap(img, { resizeWidth: width, resizeHeight: height });
