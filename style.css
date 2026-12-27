@@ -741,6 +741,39 @@ textarea.field {
   font-size: 30px;
 }
 
+.auto-bar {
+  position: absolute;
+  bottom: calc(var(--safe-b) + 24px);
+  left: 50%;
+  z-index: 22;
+  display: flex;
+  align-items: center;
+  gap: 4px;
+  padding: 4px;
+  border-radius: 999px;
+  background: rgba(17, 16, 14, 0.9);
+  transform: translateX(-50%);
+}
+
+#app:has(.chrome:not(.is-collapsed)) .auto-bar {
+  bottom: calc(var(--safe-b) + 96px);
+}
+
+.auto-bar button {
+  display: grid;
+  width: 52px;
+  height: 52px;
+  place-items: center;
+  border-radius: 999px;
+}
+
+.auto-bar output {
+  min-width: 64px;
+  font-weight: 700;
+  text-align: center;
+  white-space: nowrap;
+}
+
 .float-btn {
   position: absolute;
   bottom: calc(var(--safe-b) + 96px);

@@ -69,6 +69,7 @@ export const defaultSettings = {
   brightness: 100,
   paper: 'none',
   crop: 'on',
+  scrollSpeed: 2,
 };
 
 /**

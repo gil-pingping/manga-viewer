@@ -7,6 +7,7 @@ import {
 import { buildAnilifePlayback, decryptAnilifeMedia } from './src/collect/anilifeMedia.js';
 import { AnimePlayer } from './src/ui/animePlayer.js';
 import { createScrubPreview } from './src/ui/scrubPreview.js';
+import { createAutoScroll } from './src/ui/autoScroll.js';
 import { ReaderEngine } from './src/readerEngine.js';
 import {
   findChapter,
@@ -180,6 +181,8 @@ const el = {
   btnZoomReset: $('btn-zoom-reset'),
   btnFullscreen: $('btn-fullscreen'),
   btnMore: $('btn-more'),
+  btnAutoScroll: $('btn-auto-scroll'),
+  autoBar: $('auto-bar'),
   btnMoreSave1: $('btn-more-save1'),
   btnMoreSave10: $('btn-more-save10'),
   btnLibBack: $('btn-lib-back'),
@@ -400,6 +403,7 @@ function revokeObjectUrls() {
  */
 let openToken = 0;
 let scrubPreview = null;
+let autoScroll = null;
 
 /** 위쪽 제목 옆 화 표시. 주소로 연 화의 기본 이름 "불러옴" 은 알려주는 게 없고 제목 자리만 먹는다 */
 function chapterBadge(label) {
@@ -409,6 +413,7 @@ function chapterBadge(label) {
 /** 다른 화로 넘어갈 때 앞 화에 딸린 것을 치운다: 막대 미리보기, 버튼이 달린 알림 */
 function leaveChapter() {
   scrubPreview?.end();
+  autoScroll?.stop();
   if (el.toast.classList.contains('has-action')) {
     clearTimeout(toastTimer);
     el.toast.classList.remove('show', 'has-action');
@@ -1120,6 +1125,7 @@ function toggleChrome() {
 
 function openModal(modal) {
   scrubPreview?.end();
+  autoScroll?.pause();
   modal.classList.add('is-open');
   // 옆 시트는 만화를 보면서 고치는 창이라 위아래 도구를 치운다
   if (modal.classList.contains('modal-side')) hideChrome();
@@ -2039,6 +2045,7 @@ function wireEvents() {
    */
   el.viewport.addEventListener('click', (e) => {
     if (e.target.closest?.('button, a')) return;
+    if (autoScroll?.consumeTap()) return; // 자동 스크롤을 멈춘 탭
     const bounds = el.viewport.getBoundingClientRect();
     const zone = tapZone(e.clientX - bounds.left, bounds.width);
     const strip = el.viewport.classList.contains('mode-strip');
@@ -2104,6 +2111,7 @@ function wireEvents() {
 
   el.btnMore.addEventListener('click', () => {
     el.btnMoreSave1.disabled = el.btnMoreSave10.disabled = !canSave(currentChapter());
+    el.btnAutoScroll.classList.toggle('is-hidden', !el.viewport.classList.contains('mode-strip'));
     openModal(el.modalMore);
   });
   el.btnMoreSave1.addEventListener('click', () => batchSave(1));
@@ -2111,6 +2119,23 @@ function wireEvents() {
   // 고르면 시트를 닫는다. 각 버튼의 동작은 위에서 따로 건다
   el.modalMore.querySelectorAll('.menu-item').forEach((item) => {
     item.addEventListener('click', () => closeModal(el.modalMore));
+  });
+
+  autoScroll = createAutoScroll({
+    viewport: el.viewport,
+    bar: el.autoBar,
+    // 화 끝: 정주행이면 다음 화를 붙이고 계속, 아니면 멈춘다
+    atEnd: async () => Boolean(bingeEnabled && await ensureBingeAhead()),
+    speed: state.settings.scrollSpeed,
+    onSpeed: (level) => {
+      state.settings.scrollSpeed = level;
+      saveSettings();
+    },
+  });
+  // 시트를 닫은 뒤(위의 리스너) 도구를 치우고 내리기 시작한다
+  el.btnAutoScroll.addEventListener('click', () => {
+    hideChrome();
+    autoScroll.start();
   });
 
   /* 읽기 시작하면(밀기·스크롤·쪽 넘김) 도구를 치운다 */
@@ -2197,6 +2222,7 @@ function wireEvents() {
     state.settings.mode = mode;
     saveSettings();
     engine.setMode(mode);
+    if (!el.viewport.classList.contains('mode-strip')) autoScroll.stop();
     // 보기 모드를 바꿔도 정주행은 그대로 둔다. 이어지는 방식만 바뀐다
     // (세로 스크롤은 아래에 붙이고, 페이지 넘김은 마지막 장에서 다음 화를 연다).
     if (bingeEnabled) ensureBingeAhead();
