@@ -55,6 +55,14 @@ try {
   const force = page.locator('.toast-action');
   await force.waitFor();
   assert.equal(await page.locator('#manga-title').textContent(), '테스트 만화 1화', '묻기 전에는 넘기지 않는다');
+
+  // 버튼을 두고 다른 만화로 가면 따라오지 않는다
+  await app.importUrl(chapterUrl('webtoon', 1));
+  assert.equal(await force.isVisible(), false, '앞 만화의 "그래도 다음 화 열기" 가 남으면 안 된다');
+
+  await app.importUrl(chapterUrl('comic', 1));
+  await page.evaluate(() => document.getElementById('btn-next-ep').click());
+  await page.locator('.toast.show .toast-action').waitFor();
   await force.click();
   await page.waitForFunction(() => document.getElementById('manga-title').textContent === '전혀 다른 만화 7화');
   console.log('✓ series jump: 나뉜 회차 · 작품 번호 · 서재 묶기 · 그래도 열기');

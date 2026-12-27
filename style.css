@@ -727,6 +727,10 @@ textarea.field {
   object-fit: cover;
 }
 
+.slider-preview-img:not([src]) {
+  display: none;
+}
+
 .slider-preview-num {
   font-family: var(--display);
   font-size: 30px;

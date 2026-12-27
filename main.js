@@ -6,6 +6,7 @@ import {
 } from './src/collect/anilifeCollector.js';
 import { buildAnilifePlayback, decryptAnilifeMedia } from './src/collect/anilifeMedia.js';
 import { AnimePlayer } from './src/ui/animePlayer.js';
+import { createScrubPreview } from './src/ui/scrubPreview.js';
 import { ReaderEngine } from './src/readerEngine.js';
 import {
   findChapter,
@@ -366,6 +367,7 @@ function openCatalogItem(item) {
 
 /** 불러온 게 없을 때. 빈 컷 프레임을 그리면 고장으로 보이니 아예 안 그린다 */
 function showEmptyState() {
+  leaveChapter();
   state.currentId = null;
   nextChapterPrefetch = null;
   engine?.clear();
@@ -398,6 +400,21 @@ function revokeObjectUrls() {
  * 한 장이라도 빠진 부분 저장이면 resolveOffline 이 null 을 주고 온라인 경로를 쓴다.
  */
 let openToken = 0;
+let scrubPreview = null;
+
+/** 위쪽 제목 옆 화 표시. 주소로 연 화의 기본 이름 "불러옴" 은 알려주는 게 없고 제목 자리만 먹는다 */
+function chapterBadge(label) {
+  return label && label !== '불러옴' ? label : '';
+}
+
+/** 다른 화로 넘어갈 때 앞 화에 딸린 것을 치운다: 막대 미리보기, 버튼이 달린 알림 */
+function leaveChapter() {
+  scrubPreview?.end();
+  if (el.toast.classList.contains('has-action')) {
+    clearTimeout(toastTimer);
+    el.toast.classList.remove('show', 'has-action');
+  }
+}
 
 async function openChapter(chapterId, pageNumber, offset) {
   if (deadImports.has(chapterId)) {
@@ -437,6 +454,7 @@ async function openChapter(chapterId, pageNumber, offset) {
   }
 
   // 이긴 호출만 화면 상태를 만진다. 앞 챕터 주소를 놓아주는 것도 여기서
+  leaveChapter();
   revokeObjectUrls();
   let forEngine = chapter;
   if (offline) {
@@ -455,7 +473,7 @@ async function openChapter(chapterId, pageNumber, offset) {
   saveRecentChapters(state.chapters);
 
   el.title.textContent = chapter.title || '만화 뷰어';
-  el.chapter.textContent = chapter.label || '';
+  el.chapter.textContent = chapterBadge(chapter.label);
 
   // currentId 를 먼저 세운 뒤에 판정해야 hasAdjacent 가 올바른 위치를 본다
   el.btnPrevEp.disabled = !hasAdjacent(-1);
@@ -841,7 +859,7 @@ function ensureBingeAhead() {
     return next;
   })().catch((err) => {
     // 작품이 바뀌는 링크는 조용히 넘기면 정주행이 이유 없이 멈춘 것으로 보인다
-    if (err.seriesJump) toastSeriesJump(err);
+    if (err.seriesJump && generation === bingeGeneration) toastSeriesJump(err);
     console.debug('[정주행] 다음 화는 경계에서 다시 시도합니다.', err.message);
     return null;
   });
@@ -866,6 +884,7 @@ async function goChapter(delta) {
   if (chapterNavigationBusy) return;
   chapterNavigationBusy = true;
   let busy = false;
+  const startedFrom = state.currentId;
   try {
     const move = resolveAdjacent(state.chapters, state.currentId, delta);
     if (move.kind === 'none') {
@@ -895,8 +914,9 @@ async function goChapter(delta) {
     await addChapter(harvested, 'import', from);
     toast(`${harvested.pages.length}장 불러왔습니다.`);
   } catch (err) {
-    if (err.seriesJump) toastSeriesJump(err);
-    else toast(err.message + formatDiagnosis(err.diagnosis), { error: true, duration: 20000 });
+    if (err.seriesJump) {
+      if (state.currentId === startedFrom) toastSeriesJump(err);
+    } else toast(err.message + formatDiagnosis(err.diagnosis), { error: true, duration: 20000 });
   } finally {
     if (busy) setBusy(false);
     chapterNavigationBusy = false;
@@ -1013,10 +1033,11 @@ function initEngine() {
     onPageChange: (info) => {
       const ownerId = info.chapterId || state.currentId;
       if (ownerId && ownerId !== state.currentId) {
+        scrubPreview?.end();
         const chapter = state.chapters.find((item) => item.id === ownerId);
         state.currentId = ownerId;
         el.title.textContent = info.title || chapter?.title || '만화 뷰어';
-        el.chapter.textContent = info.label || chapter?.label || '';
+        el.chapter.textContent = chapterBadge(info.label || chapter?.label);
         el.btnPrevEp.disabled = !hasAdjacent(-1);
         el.btnNextEp.disabled = !hasAdjacent(1);
       }
@@ -1084,6 +1105,7 @@ function showChrome(autoHide = true) {
 }
 
 function hideChrome() {
+  scrubPreview?.end();
   state.chromeVisible = false;
   el.chrome.classList.add('is-collapsed');
   clearTimeout(chromeTimer);
@@ -1098,6 +1120,7 @@ function toggleChrome() {
 /* ==================================================================== */
 
 function openModal(modal) {
+  scrubPreview?.end();
   modal.classList.add('is-open');
   // 옆 시트는 만화를 보면서 고치는 창이라 위아래 도구를 치운다
   if (modal.classList.contains('modal-side')) hideChrome();
@@ -2034,58 +2057,25 @@ function wireEvents() {
   el.btnPrevEp.addEventListener('click', () => goChapter(-1));
   el.btnNextEp.addEventListener('click', () => goChapter(1));
 
-  /* 슬라이더 미리보기 툴팁 */
-  let sliderPreviewOwnedUrl = null;
-  let sliderPreviewRequest = 0;
-  const clearSliderPreview = () => {
-    sliderPreviewRequest++;
-    if (sliderPreviewOwnedUrl) URL.revokeObjectURL(sliderPreviewOwnedUrl);
-    sliderPreviewOwnedUrl = null;
-    el.sliderPreviewImg.removeAttribute('src');
-    el.sliderPreview.classList.remove('show');
-  };
-  const updateSliderPreview = async (val) => {
-    const request = ++sliderPreviewRequest;
-    await new Promise((resolve) => setTimeout(resolve, 120));
-    if (request !== sliderPreviewRequest) return;
-    const pageNum = parseInt(val, 10);
-    if (!engine || pageNum < 1) return;
-    const page = engine.getPageForCurrentChapter(pageNum);
-    if (page && page.url && el.sliderPreviewImg) {
-      let resolved;
-      try {
-        resolved = await resolvePageImageUrl(page);
-      } catch {
-        return;
-      }
-      if (request !== sliderPreviewRequest) {
-        if (resolved.owned) URL.revokeObjectURL(resolved.url);
-        return;
-      }
-      if (sliderPreviewOwnedUrl) URL.revokeObjectURL(sliderPreviewOwnedUrl);
-      sliderPreviewOwnedUrl = resolved.owned ? resolved.url : null;
-      el.sliderPreviewImg.src = resolved.url;
-      el.sliderPreviewNum.textContent = `${pageNum}p`;
-      el.sliderPreview.classList.add('show');
-    }
-  };
+  /* 막대를 잡는 동안만 뜨는 쪽 미리보기 */
+  scrubPreview = createScrubPreview({
+    slider: el.slider,
+    box: el.sliderPreview,
+    img: el.sliderPreviewImg,
+    num: el.sliderPreviewNum,
+    pageAt: (n) => engine?.getPageForCurrentChapter(n),
+    resolve: resolvePageImageUrl,
+  });
 
   el.slider.addEventListener('input', (e) => {
-    updateSliderPreview(e.target.value);
     engine.goToPage(parseInt(e.target.value, 10));
     showChrome(false);
   });
-
-  ['pointerdown', 'touchstart'].forEach((evt) => {
-    el.slider.addEventListener(evt, () => updateSliderPreview(el.slider.value));
-  });
-
-  ['pointerup', 'touchend', 'change'].forEach((evt) => {
-    el.slider.addEventListener(evt, () => {
-      clearSliderPreview();
-      showChrome();
-    });
-  });
+  // 잡고 있는 동안에는 도구가 저절로 숨지 않는다
+  el.slider.addEventListener('pointerdown', () => showChrome(false));
+  for (const type of ['pointerup', 'pointercancel', 'touchend', 'touchcancel', 'change']) {
+    el.slider.addEventListener(type, () => showChrome());
+  }
 
   el.btnAutoplay.addEventListener('click', toggleBingeMode);
 
