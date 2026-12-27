@@ -155,6 +155,11 @@ summary {
   min-width: 0;
 }
 
+/* 여백 자르기: 한 장 보기에서만. 두 장은 쪽마다 배율이 달라지고 세로 스크롤은 높이가 흔들린다 */
+#app:not(.no-crop) .mode-single .manga-page-wrapper .manga-img {
+  object-view-box: var(--crop, inset(0));
+}
+
 .manga-page-wrapper .manga-img {
   display: block;
   max-width: 100%;

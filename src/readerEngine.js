@@ -20,6 +20,7 @@ import {
   isSpreadRatio,
   tapZone,
 } from './core/layout.js';
+import { markMargins } from './core/crop.js';
 
 const MAX_CACHED_IMAGES = 40;
 const PRELOAD_AHEAD = 8;
@@ -254,6 +255,7 @@ export class ReaderEngine {
       holder?.classList.add('is-loaded'); // 자리 예약(min-height) 해제
       holder?.style.removeProperty('min-height'); // 가상화 때 박아둔 높이도 — 남으면 컷 아래 검은 띠
       // 브라우저는 이미 바이트를 읽었다. URL 매핑만 즉시 놓아 원본 Blob을 붙들지 않는다.
+      markMargins(img); // 비트맵은 호출 즉시 뜬다 — 아래에서 주소를 놓아도 된다
       this.releaseOwnedUrl(img);
       this.recordRatio(index, img.naturalWidth, img.naturalHeight);
     });

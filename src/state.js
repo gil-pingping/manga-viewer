@@ -68,6 +68,7 @@ export const defaultSettings = {
   transition: 'slide',
   brightness: 100,
   paper: 'none',
+  crop: 'on',
 };
 
 /**

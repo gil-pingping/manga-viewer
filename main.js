@@ -214,6 +214,7 @@ const el = {
   modeGroup: $('mode-group'),
   paperGroup: $('paper-group'),
   dirGroup: $('dir-group'),
+  cropGroup: $('crop-group'),
   brightness: $('filter-brightness'),
   brightnessOut: $('brightness-out'),
   transition: $('setting-transition'),
@@ -1831,6 +1832,7 @@ function applyLook() {
     Number(brightness) === 100 ? '' : `brightness(${brightness}%)`,
   ].filter(Boolean).join(' ');
   el.brightnessOut.textContent = `${brightness}%`;
+  $('app').classList.toggle('no-crop', state.settings.crop === 'off');
 }
 
 /* ==================================================================== */
@@ -2206,6 +2208,12 @@ function wireEvents() {
     applyLook();
   });
 
+  wireSegmented(el.cropGroup, 'crop', (crop) => {
+    state.settings.crop = crop;
+    saveSettings();
+    applyLook();
+  });
+
   wireSegmented(el.dirGroup, 'dir', (dir) => {
     state.settings.direction = dir;
     saveSettings();
@@ -2296,6 +2304,7 @@ function applySettingsToUI() {
   markSegmented(el.modeGroup, 'mode', state.settings.mode);
   markSegmented(el.paperGroup, 'paper', state.settings.paper);
   markSegmented(el.dirGroup, 'dir', state.settings.direction);
+  markSegmented(el.cropGroup, 'crop', state.settings.crop);
 
   el.transition.value = state.settings.transition;
   el.brightness.value = String(state.settings.brightness);
