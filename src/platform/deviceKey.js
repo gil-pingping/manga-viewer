@@ -22,16 +22,14 @@ export async function loadDeviceKey() {
 }
 
 /** 서버에는 해시와 앱 버전만 알린다. 돌려주는 값은 해시 — 앞 6자리가 "기기 번호"다 */
-export async function registerDevice(key, credential) {
+export async function registerDevice(key) {
   const hash = hex(await crypto.subtle.digest('SHA-256', new TextEncoder().encode(key)));
-  if (credential) {
-    await CapacitorHttp.post({
-      url: `${OTA_ORIGIN}/api/device`,
-      headers: { 'Content-Type': 'application/json', 'X-MV-Token': credential },
-      data: { key: hash, version: APP_VERSION },
-      connectTimeout: 10000,
-      readTimeout: 10000,
-    }).catch(() => {}); // 오프라인이면 다음 부팅에 다시 알린다
-  }
+  await CapacitorHttp.post({
+    url: `${OTA_ORIGIN}/api/device`,
+    headers: { 'Content-Type': 'application/json', 'X-MV-Token': key },
+    data: { key: hash, version: APP_VERSION },
+    connectTimeout: 10000,
+    readTimeout: 10000,
+  }).catch(() => {}); // 오프라인이면 다음 부팅에 다시 알린다
   return hash;
 }

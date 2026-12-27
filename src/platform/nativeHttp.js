@@ -6,7 +6,7 @@ import {
   pageRequestHeaders,
 } from '../shared/proxyRules.js';
 import { OTA_ORIGIN } from '../core/otaManifest.js';
-import { BUILT_IN_PROXY_TOKEN } from '../generated/proxyToken.js';
+import { loadDeviceKey } from './deviceKey.js';
 import {
   ANILIFE_API_ORIGIN,
   ANILIFE_ORIGIN,
@@ -132,20 +132,18 @@ export async function readRangedNativeBytes(request, { url, headers, range = '',
 }
 
 /**
- * 통신사 차단 우회용 Worker 중계 토큰.
+ * 통신사 차단 우회용 Worker 중계의 자격.
  *
  * 왜 필요한가: 일부 회선이 만화 사이트·CDN 의 TLS 를 SNI 필터로 리셋한다
  * (실측: 같은 주소가 낮엔 되고 밤엔 TLS 단계에서 끊겼다). 기기 직접 연결이
- * 죽으면 해외 egress 인 Worker 를 중계로 쓴다 — 그 인증 토큰이다.
- * 설정 화면에서 한 번 넣으면 저장된다. 없으면 폴백 없이 원래 실패를 보고한다.
+ * 죽으면 해외 egress 인 Worker 를 중계로 쓴다.
+ *
+ * 자격은 이 태블릿이 만든 열쇠다(서버에서 승인한 것만 통한다). 빌드 결과물에는
+ * 어떤 토큰도 넣지 않는다 — 업데이트 파일은 누구나 받을 수 있다.
+ * 열쇠를 못 읽으면 폴백 없이 원래 실패를 보고한다.
  */
-export function proxyAuthToken() {
-  // 설정 화면에서 직접 넣은 값이 우선, 없으면 빌드가 키체인에서 내장한 값
-  try {
-    return localStorage.getItem('mv:proxyToken') || BUILT_IN_PROXY_TOKEN || '';
-  } catch {
-    return BUILT_IN_PROXY_TOKEN || '';
-  }
+export function relayCredential() {
+  return loadDeviceKey().catch(() => '');
 }
 
 /**
@@ -216,7 +214,7 @@ export async function fetchPageDocument(targetUrl) {
 
   // 직접 연결이 끊기거나 차단 응답이면 Worker 중계로 한 번 더 받아본다
   if (!direct || direct.status >= 400) {
-    const token = proxyAuthToken();
+    const token = await relayCredential();
     if (token) {
       try {
         const viaWorker = await nativeGet({
@@ -427,7 +425,7 @@ export async function fetchPageImage(page, { signal } = {}) {
   if (direct?.ok) return direct;
 
   // 직접 연결이 죽는 회선(SNI 필터 실측)에서는 Worker 중계로 한 번 더 받아본다
-  const token = proxyAuthToken();
+  const token = await relayCredential();
   if (token) {
     try {
       let proxied = `${OTA_ORIGIN}/api/proxy-image?url=${encodeURIComponent(target.href)}`;

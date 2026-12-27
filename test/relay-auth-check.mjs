@@ -57,6 +57,15 @@ assert.equal((await register(token, sha('a'), 'https://example.test/read')).stat
 for (const n of [1, 2, 3, 4]) assert.equal((await register(token, sha(`d${n}`))).status, 200);
 assert.equal((await register(token, sha('d5'))).status, 429);
 
+// 열쇠를 잃었을 때만 여는 등록 창: 등록만 받고 중계는 여전히 막는다
+store.clear();
+const open = { MV_DEVICE_OPEN: '1' };
+const body = { key: sha(deviceKey), version: 'v1.5.2' };
+assert.equal((await call('/api/device', { credential: deviceKey, body, extra: open })).status, 200);
+assert.equal(devices()[sha(deviceKey)].auth, 'open');
+assert.equal((await call('/api/fetch-page?url=https://pub.example/', { credential: deviceKey, extra: open })).status, 401);
+assert.equal((await register(deviceKey)).status, 401, '창을 닫으면 다시 막힌다');
+
 // 사용량 제한은 자격보다 먼저
 const limited = { LIMITER: { limit: async () => ({ success: false }) } };
 assert.equal((await call('/api/render-page', { credential: token, extra: limited })).status, 429);

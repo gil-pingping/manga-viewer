@@ -16,14 +16,36 @@ Android APK도 쓰는 배포자는 첫 한 번 `npm run ota:key`로 서명키를
 
 되돌리기: `npx wrangler rollback`
 
-접속 토큰 교체:
+접속 토큰 교체(웹판용 — 앱에는 들어가지 않는다):
 
 ```sh
-npx wrangler secret put MV_TOKEN
+npx wrangler secret put MV_TOKEN   # 같은 값을 키체인 manga-viewer.cloudflare.MV_TOKEN 에도 보관
 ```
 
 `MV_TOKEN` 이 없으면 모든 `/api` 가 503 으로 닫힌다. 실수로 시크릿 없이 배포했을 때
 "누구나 쓰는 프록시"가 되는 것보다 "아무도 못 쓰는 프록시"가 낫다.
+
+## 태블릿 앱의 중계 자격
+
+업데이트 파일은 누구나 받을 수 있으므로 빌드에는 어떤 토큰도 넣지 않는다. 앱이 처음 켜질 때
+스스로 열쇠를 만들어 IndexedDB 에만 두고, 서버에는 SHA-256 과 앱 버전만 알린다. 설정 → 고급의
+**기기 번호**가 그 해시의 앞 6자리다.
+
+```sh
+npx wrangler kv key get devices --binding DEVICES --remote   # 등록 요청 목록
+npx wrangler secret put MV_DEVICE_HASH                       # 승인할 해시 전체(쉼표로 여러 개)
+```
+
+승인은 태블릿 화면의 번호와 일치하는 해시 **하나만**. 같은 번호가 둘이면 승인하지 않는다.
+
+열쇠를 잃었으면(앱 데이터 삭제·재설치) 등록할 자격이 없으므로 잠깐 창을 연다:
+
+```sh
+printf 1 | npx wrangler secret put MV_DEVICE_OPEN   # 태블릿에서 앱 껐다 켜기 → 번호 확인 → 승인
+npx wrangler secret delete MV_DEVICE_OPEN           # 끝나면 바로 닫는다
+```
+
+등록은 5대까지다. 가득 차면 `npx wrangler kv key delete devices --binding DEVICES --remote` 뒤 다시 켠다.
 
 ## 접속 방법
 

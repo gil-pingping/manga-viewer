@@ -444,9 +444,12 @@ export default {
     if (path === '/api/auth') return handleAuth(request, env);
 
     const { kind, denied } = await authorize(request, env);
-    if (denied) return denied;
+    // 태블릿이 열쇠를 잃으면(앱 데이터 삭제·재설치) 새 열쇠를 등록할 자격이 없다.
+    // 그때만 MV_DEVICE_OPEN 을 1 로 켜서 등록만 받는다 — 승인은 여전히 손으로 한다
+    const openRegistration = path === '/api/device' && env.MV_DEVICE_OPEN === '1';
+    if (denied && !openRegistration) return denied;
 
-    if (path === '/api/device') return handleDevice(request, env, kind);
+    if (path === '/api/device') return handleDevice(request, env, kind || 'open');
 
     if (path === '/api/proxy-image') return handleProxyImage(request);
     if (path === '/api/fetch-page') return handleFetchPage(request);

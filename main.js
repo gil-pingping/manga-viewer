@@ -39,7 +39,6 @@ import {
   fetchPageDocument,
   resolvePageImageUrl,
   fetchPageImage,
-  proxyAuthToken,
 } from './src/platform/nativeHttp.js';
 import {
   confirmBundleReady,
@@ -218,7 +217,6 @@ const el = {
   brightness: $('filter-brightness'),
   brightnessOut: $('brightness-out'),
   transition: $('setting-transition'),
-  proxyToken: $('setting-proxy-token'),
 };
 
 /* ==================================================================== */
@@ -2227,18 +2225,6 @@ function wireEvents() {
     engine.setTransitionType(e.target.value);
   });
 
-  // 통신사 차단 회선에서 Worker 중계로 받아올 때 쓰는 토큰. 값은 기기에만 남는다.
-  el.proxyToken.addEventListener('change', (e) => {
-    const token = e.target.value.trim();
-    try {
-      if (token) localStorage.setItem('mv:proxyToken', token);
-      else localStorage.removeItem('mv:proxyToken');
-      toast(token ? '중계 서버 토큰을 저장했습니다.' : '중계 서버 토큰을 지웠습니다.');
-    } catch {
-      toast('토큰을 저장하지 못했습니다.', { error: true });
-    }
-  });
-
   /* 키보드 및 태블릿 물리 볼륨버튼 */
   window.addEventListener('keydown', (e) => {
     if (e.target.matches('input, textarea, select')) return;
@@ -2314,7 +2300,6 @@ function applySettingsToUI() {
   el.transition.value = state.settings.transition;
   el.brightness.value = String(state.settings.brightness);
   try {
-    el.proxyToken.value = localStorage.getItem('mv:proxyToken') || '';
   } catch {
     /* 저장소가 막힌 환경이면 빈 칸으로 둔다 */
   }
@@ -2431,7 +2416,7 @@ function showStorageFailure(error) {
 /** 태블릿 열쇠를 만들고 해시와 앱 버전을 중계 서버에 알린다. 부팅을 막지 않는다 */
 async function reportDevice() {
   if (!isNativeApp()) return;
-  const hash = await registerDevice(await loadDeviceKey(), proxyAuthToken());
+  const hash = await registerDevice(await loadDeviceKey());
   $('device-tag').textContent = hash.slice(0, 6);
   $('device-row').hidden = false;
 }

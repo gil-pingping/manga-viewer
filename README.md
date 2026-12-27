@@ -152,7 +152,7 @@ JAVA_HOME=/opt/homebrew/opt/openjdk@21/libexec/openjdk.jdk/Contents/Home \
 ## Cloudflare 배포
 
 ```sh
-npx wrangler secret put MV_TOKEN  # 첫 배포 또는 토큰 교체
+npx wrangler secret put MV_TOKEN  # 웹판 접속 토큰(첫 배포·교체). 앱에는 넣지 않는다
 npm run ota:key                   # 첫 APK/OTA 설정에서 한 번
 npm test && npm run deploy        # 웹 + 서명 OTA + Worker
 ```
