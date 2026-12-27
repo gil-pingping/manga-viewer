@@ -34,11 +34,11 @@ function img(src, naturalWidth, naturalHeight, want, note, extra = {}) {
 /*       다른 화 썸네일은 각자 디렉터리, 광고·커뮤니티는 딴 호스트.        */
 /* ==================================================================== */
 
-const PANEL_DIR = 'https://image-comic.pstatic.net/webtoon/783053/249/';
+const PANEL_DIR = 'https://image-comic.pstatic.net/webtoon/100001/7/';
 
 export const NAVER_WEBTOON = {
-  label: '네이버 웹툰 249화',
-  pageUrl: 'https://comic.naver.com/webtoon/detail?titleId=783053&no=249&week=tue',
+  label: '네이버 웹툰 7화',
+  pageUrl: 'https://comic.naver.com/webtoon/detail?titleId=100001&no=7&week=tue',
   origin: 'https://comic.naver.com',
   elements: [
     // 본문 컷 — 세로로 긴 스트립
@@ -50,9 +50,9 @@ export const NAVER_WEBTOON = {
     img(`${PANEL_DIR}thumbnail_202x120_e00e3d06.jpg`, 202, 120, false, '같은 폴더의 썸네일'),
 
     // 다른 화 썸네일 — 각자 디렉터리
-    img('https://image-comic.pstatic.net/webtoon/783053/244/thumbnail_202x120_aaa.jpg', 202, 120, false, '이전 화 썸네일'),
-    img('https://image-comic.pstatic.net/webtoon/783053/250/thumbnail_202x120_bbb.jpg', 202, 120, false, '다음 화 썸네일'),
-    img('https://image-comic.pstatic.net/webtoon/783053/thumbnail/titledescimage/frontImage_6b8.jpg', 436, 348, false, '작품 소개 이미지'),
+    img('https://image-comic.pstatic.net/webtoon/100001/5/thumbnail_202x120_aaa.jpg', 202, 120, false, '이전 화 썸네일'),
+    img('https://image-comic.pstatic.net/webtoon/100001/8/thumbnail_202x120_bbb.jpg', 202, 120, false, '다음 화 썸네일'),
+    img('https://image-comic.pstatic.net/webtoon/100001/thumbnail/titledescimage/frontImage_6b8.jpg', 436, 348, false, '작품 소개 이미지'),
 
     // 사이트 UI · 광고 · 커뮤니티
     img('https://ssl.pstatic.net/static/common/gnb/banner/promo_npay_2309.png', 265, 47, false, 'GNB 프로모 배너'),

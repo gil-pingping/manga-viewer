@@ -89,7 +89,7 @@ try {
     localStorage.setItem('mangaViewer.hasInitialized', 'true');
     localStorage.setItem('mangaViewer.recentChapters', JSON.stringify([{
       id: 'local-only',
-      title: '원피스 1003화',
+      title: '별바다 1003화',
       pages: [{ url: image }],
       sourceUrl: 'https://legacy.test/read/1003',
       savedAt: 3000,
@@ -113,7 +113,7 @@ try {
         for (let index = 0; index < 1001; index++) {
           const row = {
             id: `legacy-${index}`,
-            title: `원피스 ${index + 1}화`,
+            title: `별바다 ${index + 1}화`,
             label: `${index + 1}화`,
             pages: [{ url: image, pageNumber: 1 }],
             sourceUrl: `https://legacy.test/read/${index + 1}`,
@@ -124,7 +124,7 @@ try {
         }
         recent.put({
           id: 'recent-only',
-          title: '원피스 1002화',
+          title: '별바다 1002화',
           pages: [{ url: image, pageNumber: 1 }],
           sourceUrl: 'https://legacy.test/read/1002',
           savedAt: 2000,
@@ -243,7 +243,7 @@ try {
    * 서재 삭제. 편집 모드에서 회차 줄의 삭제 버튼을 두 번 누른다.
    * 목록·오프라인 바이트·읽은 위치가 함께 지워져야 하고, 읽던 화를 지우면 다른 화로 옮겨야 한다.
    */
-  await page.locator('.shelf-card', { hasText: '원피스' }).click();
+  await page.locator('.shelf-card', { hasText: '별바다' }).click();
   await page.click('#btn-shelf-edit');
   const catalogBefore = (await stateSnapshot(page)).catalog.length;
 

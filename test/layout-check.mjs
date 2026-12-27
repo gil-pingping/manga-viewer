@@ -56,7 +56,7 @@ check('출처가 /webtoon/ 이면 컷 비율과 무관하게 strip (뉴토키 �
       ratios,
       viewportWidth: 1280,
       viewportHeight: 800,
-      sourceUrl: 'https://newtoki1.org/webtoon/2058/81008',
+      sourceUrl: 'https://newtoki1.org/webtoon/3000/90008',
     }),
     'strip'
   );

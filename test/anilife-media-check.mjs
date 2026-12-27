@@ -9,7 +9,7 @@ import {
   parseAnilifeBuildVersion,
 } from '../src/shared/anilifeRules.js';
 
-const ID = '26050e24-2175-4e15-855d-d864120abc30';
+const ID = '00000000-0000-4000-8000-000000000002';
 const NEXT_ID = '7cfafaa1-cfcb-4720-8d1a-facc088ba2ef';
 const AES_KEY = '5f1d6b5cf2b6e5a236aa6352c5e688bc86c257a9b61b183c9926613a90356a48';
 const HMAC_KEY = '3f8d7b6a4c2e1d9f8a7b6c5d4e3f2a1b0c9d8e7f6a5b4c3d2e1f0a9b8c7d6e5f';
@@ -66,7 +66,7 @@ assert.equal(assertAnilifeStreamUrl('https://edge-02.gcdn.app/v1/media/token/par
 assert.throws(() => assertAnilifeStreamUrl('https://evil.example/v1/media/token/part.m4s'));
 
 const rawData = {
-  access: 'signed_token/path/episode/1786467585',
+  access: 'signed_token/path/episode/1700000000',
   media: { name: { kr: '테스트 애니' }, image: 'https://image.example/cover.jpg' },
   episode: {
     episode_num: '6',
@@ -87,7 +87,7 @@ assert.deepEqual(decrypted, rawData);
 
 const playback = buildAnilifePlayback(decrypted, ID);
 assert.equal(playback.seriesTitle, '테스트 애니');
-assert.equal(playback.streamUrl, 'https://api.gcdn.app/v1/manifest/a/signed_token/path/episode/1786467585/master.m3u8');
+assert.equal(playback.streamUrl, 'https://api.gcdn.app/v1/manifest/a/signed_token/path/episode/1700000000/master.m3u8');
 assert.deepEqual(playback.timestamps.op, { startTime: 10, endTime: 100 });
 assert.equal(playback.navigation.next.id, NEXT_ID);
 assert.throws(() => buildAnilifePlayback({ ...rawData, access: 'https://evil.example/video' }, ID));

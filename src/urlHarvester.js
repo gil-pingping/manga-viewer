@@ -430,8 +430,8 @@ function hasAdjacentClass(anchor, forward) {
  * textContent 만 보면 못 찾는다. title 과 감싼 요소의 class 까지 본다.
  *
  * 여기서 못 찾으면 호출자가 bumpEpisodeParam 추측으로 내려간다. 그 추측이
- * `?toon=184&num=42` 의 toon(= 작품 id)을 +1 해서 "다음 화"가 다른 작품
- * (호박장군 41화)으로 튄 실사고가 있었다 — 진짜 링크를 찾는 게 1차 방어다.
+ * `?toon=10&num=7` 의 toon(= 작품 id)을 +1 해서 "다음 화"가 다른 작품
+ * (수박대장 6화)으로 튄 실사고가 있었다 — 진짜 링크를 찾는 게 1차 방어다.
  *
  * export 인 이유: 유일한 공개 경로인 fetchFromUrl 은 네트워크와 DOMParser 를
  * 요구하는데 Node 에는 DOMParser 가 없다. 그 넷을 다 세우는 대신 이 함수만

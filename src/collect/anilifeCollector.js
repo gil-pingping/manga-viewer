@@ -61,7 +61,7 @@ export function parseAnilifePage(html, sourceUrl) {
   let episodesMap = [];
   let timestamps = { op: null, ed: null };
 
-  // 1. HTML title tag 분석: 예) "원피스 - 945화 | 애니라이프"
+  // 1. HTML title tag 분석: 예) "별바다 - 12화 | 애니라이프"
   const titleMatch = html.match(/<title>(.*?)<\/title>/i);
   if (titleMatch && titleMatch[1]) {
     const rawTitle = titleMatch[1].replace(/\|\s*애니라이프/i, '').trim();

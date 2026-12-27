@@ -57,7 +57,7 @@ try {
   result = await collect();
   assert.deepEqual(result.pages, ['https://cdn.test/comic/one.png'], '본문 표식 없는 페이지도 명시적 배너 제외');
 
-  const expectedUrl = 'https://newtoki1.org/webtoon/599/214627';
+  const expectedUrl = 'https://newtoki1.org/webtoon/100/200001';
   await page.route('https://newtoki1.org/**', (route) => route.fulfill({
     contentType: 'text/html', body: `<title>광고</title><main>${banners}</main>`,
   }));
@@ -79,16 +79,16 @@ try {
     contentType: 'text/html',
     body: '<div class="reading-content"><img data-src="https://cdn.test/comic/w1.png"><img data-src="https://cdn.test/comic/w2.png"><img data-src="https://cdn.test/comic/w3.png"></div>',
   }));
-  await page.goto('https://wftoon227.com/view?toon=184&num=42&title=%C7%EF%C6%DB2%C5%B3%BA%A3%B7%CE%BD%BA42%C8%AD');
+  await page.goto('https://wftoon227.com/view?toon=10&num=7&title=%B5%EE%B4%EB%C1%F6%B1%E22%C7%AA%B8%A5%C7%D7%B7%CE7%C8%AD');
   result = JSON.parse(await page.evaluate(buildNativeCollectorScript(
-    'https://wftoon227.com/view?toon=184&num=42&title=%EF%BF%BD%EF%BF%BD2%C5%B3%EF%BF%BD42%C8%AD'
+    'https://wftoon227.com/view?toon=10&num=7&title=%EF%BF%BD%EF%BF%BD%EF%BF%BD%EF%BF%BD%EF%BF%BD%EF%BF%BD%EF%BF%BD2%C7%AA%EF%BF%BD%EF%BF%BD%EF%BF%BD%D7%B7%EF%BF%BD7%C8%AD'
   )));
   assert.equal(result.collectorError, undefined, 'CP949 title 슬러그가 달라 보여도 같은 회차다');
   assert.equal(result.pages.length, 3);
 
   // 회차를 가리키는 값이 실제로 다르면 여전히 막는다
   result = JSON.parse(await page.evaluate(buildNativeCollectorScript(
-    'https://wftoon227.com/view?toon=184&num=43&title=%C7%EF%C6%DB2%C5%B3%BA%A3%B7%CE%BD%BA43%C8%AD'
+    'https://wftoon227.com/view?toon=10&num=8&title=%B5%EE%B4%EB%C1%F6%B1%E22%C7%AA%B8%A5%C7%D7%B7%CE8%C8%AD'
   )));
   assert.match(result.collectorError || '', /COLLECTOR_WRONG_PAGE/, 'num 이 다르면 다른 회차다');
   await page.unroute('https://wftoon227.com/**');
@@ -98,16 +98,16 @@ try {
    *
    * 주입 수집기가 여기서 링크를 놓치면 앱이 주소의 숫자를 ±1 해 다음 화를
    * 추측하는데, 그 추측이 `num`(회차)이 아니라 `toon`(작품 id)을 올려
-   * "다음 화"가 다른 작품으로 튀었다 (실사고: ?toon=185&num=42 = 호박장군 41화).
+   * "다음 화"가 다른 작품으로 튀었다 (실사고: ?toon=11&num=7 = 수박대장 6화).
    *
    * setContent 로 띄우면 주소가 about:blank 라 상대 href 가 풀리지 않는다.
    * 사이트가 쓰는 상대 주소를 그대로 확인하려고 진짜 회차 주소로 띄운다.
    */
-  const chapterUrl = 'https://wftoon227.com/view?toon=184&num=42';
+  const chapterUrl = 'https://wftoon227.com/view?toon=10&num=7';
   let nav = '';
   await page.route('https://wftoon227.com/**', (route) => route.fulfill({
     contentType: 'text/html',
-    body: `<title>헬퍼 2 : 킬베로스 42화</title>
+    body: `<title>등대지기 2 : 푸른항로 7화</title>
       <div class="reading-content"><img data-src="https://cdn.test/comic/p1.png"></div>${nav}`,
   }));
   const collectNav = async (html) => {
@@ -117,54 +117,56 @@ try {
   };
 
   result = await collectNav(`<ul class="pagination">
-    <li class="prev"><a href="/view?toon=184&num=41">이전화</a></li>
-    <li class="next"><a href="/view?toon=184&num=43">다음화</a></li></ul>`);
-  assert.equal(result.prevUrl, 'https://wftoon227.com/view?toon=184&num=41',
+    <li class="prev"><a href="/view?toon=10&num=6">이전화</a></li>
+    <li class="next"><a href="/view?toon=10&num=8">다음화</a></li></ul>`);
+  assert.equal(result.prevUrl, 'https://wftoon227.com/view?toon=10&num=6',
     '아래쪽 바의 이전화 링크를 놓치면 앱이 주소 숫자를 추측해 이전 화로 이동한다');
-  assert.equal(result.nextUrl, 'https://wftoon227.com/view?toon=184&num=43',
+  assert.equal(result.nextUrl, 'https://wftoon227.com/view?toon=10&num=8',
     '다음화 링크를 놓치면 앱이 주소를 추측하다 toon(작품 id)을 올려 다른 작품을 연다');
 
   result = await collectNav(`
-    <div class="prepage" onclick="location.href='/view?toon=184&num=41'"><a href="/view?toon=184&num=41" title="이전화"><i class="fa fa-chevron-left"></i></a></div>
-    <div class="nextpage" onclick="location.href='/view?toon=184&num=43'"><a href="/view?toon=184&num=43" title="다음화"><i class="fa fa-chevron-right"></i></a></div>`);
-  assert.equal(result.prevUrl, 'https://wftoon227.com/view?toon=184&num=41',
+    <div class="prepage" onclick="location.href='/view?toon=10&num=6'"><a href="/view?toon=10&num=6" title="이전화"><i class="fa fa-chevron-left"></i></a></div>
+    <div class="nextpage" onclick="location.href='/view?toon=10&num=8'"><a href="/view?toon=10&num=8" title="다음화"><i class="fa fa-chevron-right"></i></a></div>`);
+  assert.equal(result.prevUrl, 'https://wftoon227.com/view?toon=10&num=6',
     '옆 화살표는 본문이 아이콘뿐이라 title 을 안 보면 놓친다 — 이전 이동이 추측 주소로 떨어진다');
-  assert.equal(result.nextUrl, 'https://wftoon227.com/view?toon=184&num=43',
-    '옆 화살표만 있는 회차에서 title 을 놓치면 추측 주소로 다른 작품(호박장군)이 열린다');
+  assert.equal(result.nextUrl, 'https://wftoon227.com/view?toon=10&num=8',
+    '옆 화살표만 있는 회차에서 title 을 놓치면 추측 주소로 다른 작품(수박대장)이 열린다');
 
   result = await collectNav(`<ul class="pagination">
     <li class="prev"><a href="javascript:alert('이전화가없습니다.');">이전화</a></li>
-    <li class="next"><a href="/view?toon=184&num=2">다음화</a></li></ul>`);
+    <li class="next"><a href="/view?toon=10&num=2">다음화</a></li></ul>`);
   assert.equal(result.prevUrl, null,
     '경계에서 사이트는 404 대신 javascript:alert 를 준다 — 회차 주소로 돌려주면 1화의 이전 이동이 깨진다');
-  assert.equal(result.nextUrl, 'https://wftoon227.com/view?toon=184&num=2',
+  assert.equal(result.nextUrl, 'https://wftoon227.com/view?toon=10&num=2',
     '한쪽이 경계라도 반대 방향 링크는 그대로 찾아야 한다');
 
-  result = await collectNav(`<div class="preview"><a href="/preview?toon=184">미리보기</a></div>
-    <div class="nextpage"><a href="/view?toon=184&num=43" title="다음화"><i class="fa fa-chevron-right"></i></a></div>`);
+  result = await collectNav(`<div class="preview"><a href="/preview?toon=10">미리보기</a></div>
+    <div class="nextpage"><a href="/view?toon=10&num=8" title="다음화"><i class="fa fa-chevron-right"></i></a></div>`);
   assert.equal(result.prevUrl, null,
     'preview·preload 를 prev 로 부분 일치하면 미리보기 페이지가 이전 화로 열린다');
-  assert.equal(result.nextUrl, 'https://wftoon227.com/view?toon=184&num=43',
+  assert.equal(result.nextUrl, 'https://wftoon227.com/view?toon=10&num=8',
     '이전 화가 없어도 다음 화 화살표는 찾아야 한다');
   await page.unroute('https://wftoon227.com/**');
 
-  if (process.env.MV_COLLECTOR_LIVE === '1') {
-    await page.goto('https://newtoki1.org/webtoon/599/214627', { waitUntil: 'domcontentloaded' });
+  // 실제 사이트 확인은 주소를 저장소에 두지 않고 환경 변수로 받는다
+  const liveUrl = process.env.MV_COLLECTOR_LIVE_URL;
+  if (liveUrl) {
+    await page.goto(liveUrl, { waitUntil: 'domcontentloaded' });
     const deadline = Date.now() + 20_000;
     do {
-      result = await collect(expectedUrl);
+      result = await collect(liveUrl);
       if (!result.pending && result.pages?.length) break;
       await page.waitForTimeout(500);
     } while (Date.now() < deadline);
     assert.equal(result.collectorError, undefined);
     assert.equal(result.pending, false, '실제 페이지 본문 로딩 시간 초과');
     assert.ok(result.pages.length >= 4, '실제 본문 4개 자리가 모두 채워져야 한다');
-    assert.match(result.title, /헬퍼 2/);
-    assert.equal(new URL(result.sourceUrl).pathname, '/webtoon/599/214627');
+    assert.ok(result.title);
+    assert.equal(new URL(result.sourceUrl).pathname, new URL(liveUrl).pathname);
     // URL 개수만 확인하지 않는다. 앱과 같은 요청 헤더로 실제 컷을 받아 디코딩한다.
     for (const [index, imageUrl] of result.pages.entries()) {
       const response = await fetch(imageUrl, {
-        headers: { ...imageRequestHeaders(expectedUrl),
+        headers: { ...imageRequestHeaders(liveUrl),
           'User-Agent': 'Mozilla/5.0 (Linux; Android 14; Mobile) AppleWebKit/537.36 (KHTML, like Gecko) Chrome/120.0.0.0 Mobile Safari/537.36' },
         signal: AbortSignal.timeout(20000),
       });
@@ -202,7 +204,7 @@ registerPlugin('PageCollector', { web: () => ({
   },
 }) });
 const { collectRenderedPage } = await import('../src/platform/pageCollector.js');
-const url = 'https://newtoki1.org/webtoon/599/214627';
+const url = 'https://newtoki1.org/webtoon/100/200001';
 assert.equal((await collectRenderedPage(url)).pages.length, 1);
 assert.equal(calls.length, 3);
 assert.ok(calls.every((call) => call.silent && call.url === url));

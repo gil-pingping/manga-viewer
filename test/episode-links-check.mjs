@@ -99,11 +99,11 @@ check('번호 없는 링크는 회차가 아니다', () => {
 });
 
 check('주소에서 회차 번호를 읽지 않는다 — 게시물 번호를 회차로 착각하면 안 된다', () => {
-  // 텍스트에 번호가 없으면 주소의 29315 를 29315화로 보면 안 된다
+  // 텍스트에 번호가 없으면 주소의 55501 를 55501화로 보면 안 된다
   const links = [
-    { href: 'https://ex.test/manhwa/2/29315', text: '보러가기' },
-    { href: 'https://ex.test/manhwa/2/29316', text: '보러가기' },
-    { href: 'https://ex.test/manhwa/2/29317', text: '보러가기' },
+    { href: 'https://ex.test/manhwa/2/55501', text: '보러가기' },
+    { href: 'https://ex.test/manhwa/2/55502', text: '보러가기' },
+    { href: 'https://ex.test/manhwa/2/55503', text: '보러가기' },
   ];
   assert.deepEqual(selectEpisodeLinks(links), []);
 });
@@ -133,14 +133,14 @@ check('소수점 회차(12.5화)도 순서를 지킨다', () => {
 });
 
 check('에필로그 N화가 본편 N화를 지우지 않는다 (뉴토키 실측)', () => {
-  // "헬퍼 에필로그 1화"와 "헬퍼 1화"는 번호가 같아도 다른 회차다.
+  // "등대지기 에필로그 1화"와 "등대지기 1화"는 번호가 같아도 다른 회차다.
   // 예전엔 번호 키 중복 제거로 본편 1~6화가 통째로 사라졌다.
   const links = [
-    { href: 'https://ex.test/webtoon/2058/81190', text: '헬퍼 에필로그 2화' },
-    { href: 'https://ex.test/webtoon/2058/81189', text: '헬퍼 에필로그 1화' },
-    { href: 'https://ex.test/webtoon/2058/81003', text: '헬퍼 3화 - 시작' },
-    { href: 'https://ex.test/webtoon/2058/81002', text: '헬퍼 2화 - 만남' },
-    { href: 'https://ex.test/webtoon/2058/81001', text: '헬퍼 1화 - 죽음' },
+    { href: 'https://ex.test/webtoon/3000/90190', text: '등대지기 에필로그 2화' },
+    { href: 'https://ex.test/webtoon/3000/90189', text: '등대지기 에필로그 1화' },
+    { href: 'https://ex.test/webtoon/3000/90003', text: '등대지기 3화 - 시작' },
+    { href: 'https://ex.test/webtoon/3000/90002', text: '등대지기 2화 - 만남' },
+    { href: 'https://ex.test/webtoon/3000/90001', text: '등대지기 1화 - 죽음' },
   ];
   const got = selectEpisodeLinks(links);
   assert.equal(got.length, 5);
@@ -149,44 +149,44 @@ check('에필로그 N화가 본편 N화를 지우지 않는다 (뉴토키 실측
     got.map((e) => e.label),
     ['1화', '2화', '3화', '에필로그 1화', '에필로그 2화']
   );
-  assert.equal(got[0].url, 'https://ex.test/webtoon/2058/81001');
+  assert.equal(got[0].url, 'https://ex.test/webtoon/3000/90001');
 });
 
 check('번호 없는 제목에 댓글 수가 붙어도 본편 회차를 가리지 않는다', () => {
-  // "헬퍼 후기" + 댓글수 "1" → "헬퍼 후기 1" 이 1화로 오인되던 사례.
+  // "등대지기 후기" + 댓글수 "1" → "등대지기 후기 1" 이 1화로 오인되던 사례.
   // head 가 달라서 본편 1화와 다른 줄로 남는다 — 본편 1화가 사라지면 안 된다.
   const links = [
-    { href: 'https://ex.test/webtoon/2058/81196', text: '헬퍼 후기 1' },
-    { href: 'https://ex.test/webtoon/2058/81001', text: '헬퍼 1화 - 죽음' },
-    { href: 'https://ex.test/webtoon/2058/81002', text: '헬퍼 2화 - 만남' },
-    { href: 'https://ex.test/webtoon/2058/81003', text: '헬퍼 3화 - 시작' },
+    { href: 'https://ex.test/webtoon/3000/90196', text: '등대지기 후기 1' },
+    { href: 'https://ex.test/webtoon/3000/90001', text: '등대지기 1화 - 죽음' },
+    { href: 'https://ex.test/webtoon/3000/90002', text: '등대지기 2화 - 만남' },
+    { href: 'https://ex.test/webtoon/3000/90003', text: '등대지기 3화 - 시작' },
   ];
   const got = selectEpisodeLinks(links);
   const first = got.find((e) => e.episodeNum === 1 && e.label === '1화');
   assert.ok(first, '본편 1화가 살아 있어야 한다');
-  assert.equal(first.url, 'https://ex.test/webtoon/2058/81001');
+  assert.equal(first.url, 'https://ex.test/webtoon/3000/90001');
 });
 
 check('같은 목록의 다음 쪽 주소를 찾는다 (?epage=2)', () => {
-  const listUrl = 'https://ex.test/webtoon/2058';
+  const listUrl = 'https://ex.test/webtoon/3000';
   const links = [
-    { href: 'https://ex.test/webtoon/2058/81001', text: '1화' }, // 회차 — 쪽이 아니다
-    { href: 'https://ex.test/webtoon/2058?epage=2', text: '2' },
-    { href: 'https://ex.test/webtoon/2058?epage=2', text: '다음' }, // 중복은 한 번만
+    { href: 'https://ex.test/webtoon/3000/90001', text: '1화' }, // 회차 — 쪽이 아니다
+    { href: 'https://ex.test/webtoon/3000?epage=2', text: '2' },
+    { href: 'https://ex.test/webtoon/3000?epage=2', text: '다음' }, // 중복은 한 번만
     { href: 'https://ex.test/webtoon/9999?epage=2', text: '2' }, // 다른 작품 목록
-    { href: 'https://other.test/webtoon/2058?epage=2', text: '2' }, // 다른 사이트
-    { href: 'https://ex.test/webtoon/2058?epage=1', text: '1' }, // 1쪽은 지금 문서다
+    { href: 'https://other.test/webtoon/3000?epage=2', text: '2' }, // 다른 사이트
+    { href: 'https://ex.test/webtoon/3000?epage=1', text: '1' }, // 1쪽은 지금 문서다
   ];
-  assert.deepEqual(findListPageUrls(links, listUrl), ['https://ex.test/webtoon/2058?epage=2']);
+  assert.deepEqual(findListPageUrls(links, listUrl), ['https://ex.test/webtoon/3000?epage=2']);
 });
 
 check('페이지 파라미터가 없으면 다음 쪽도 없다', () => {
   const links = [
-    { href: 'https://ex.test/webtoon/2058/81001', text: '1화' },
-    { href: 'https://ex.test/webtoon/2058#comment', text: '댓글' },
+    { href: 'https://ex.test/webtoon/3000/90001', text: '1화' },
+    { href: 'https://ex.test/webtoon/3000#comment', text: '댓글' },
   ];
-  assert.deepEqual(findListPageUrls(links, 'https://ex.test/webtoon/2058'), []);
-  assert.deepEqual(findListPageUrls(null, 'https://ex.test/webtoon/2058'), []);
+  assert.deepEqual(findListPageUrls(links, 'https://ex.test/webtoon/3000'), []);
+  assert.deepEqual(findListPageUrls(null, 'https://ex.test/webtoon/3000'), []);
   assert.deepEqual(findListPageUrls([], '::잘못된주소::'), []);
 });
 

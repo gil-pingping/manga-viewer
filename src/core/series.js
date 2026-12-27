@@ -4,9 +4,9 @@
  * 다양한 제목 형태에서 시리즈명(작품명)과 회차 번호를 정밀 추출하고,
  * 작품별 그룹핑 및 자연어 순서 정렬(Natural Sorting)을 수행한다.
  *
- * 예: "원펀맨 215화" -> series: "원펀맨", epNum: 215
- *     "[원피스] 1080화 - 루피의 대모험" -> series: "원피스", epNum: 1080
- *     "나루토 1화" -> series: "나루토", epNum: 1
+ * 예: "돌주먹맨 215화" -> series: "돌주먹맨", epNum: 215
+ *     "[별바다] 1080화 - 선장의 대모험" -> series: "별바다", epNum: 1080
+ *     "구름소년 1화" -> series: "구름소년", epNum: 1
  */
 
 /** 제목에서 회차 번호 및 시리즈 이름 파싱 */
@@ -20,7 +20,7 @@ export function parseSeriesAndEpisode(rawTitle) {
   // 대괄호나 특수표기 제거 전 백업
   const original = title;
 
-  // 1. 대괄호/중괄호 앞뒤 정리: 예) "[원피스] 1080화" -> "원피스 1080화"
+  // 1. 대괄호/중괄호 앞뒤 정리: 예) "[별바다] 1080화" -> "별바다 1080화"
   title = title.replace(/^\[([^\]]+)\]\s*/, '$1 ');
 
   // 회차 번호 패턴 추출 (예: 215화, 215.5화, Ep.215, #215, 215화 - 제목 등)
@@ -37,7 +37,7 @@ export function parseSeriesAndEpisode(rawTitle) {
   let rangeLabel = '';
 
   /**
-   * 묶음 회차: "나의 히어로 아카데미아 1~5화", "6~10화".
+   * 묶음 회차: "나의 초록섬 아카데미아 1~5화", "6~10화".
    * 범위를 모르면 "10화"만 회차로 읽고 "6~" 가 작품명에 붙어서
    * 1~5화 → 6~10화 다음 화 이동이 "다른 작품" 으로 막혔다 (뉴토키 실측).
    * 물결표는 공백을 허용하고, 하이픈은 "2-3화" 처럼 붙어 있을 때만 범위로 본다 —
@@ -75,7 +75,7 @@ export function parseSeriesAndEpisode(rawTitle) {
       // 회차 패턴 앞부분을 시리즈 제목으로 취급
       const idx = match.index;
       let head = title.substring(0, idx).trim();
-      // 특수문자 마감 정리 (예: "원피스 -" -> "원피스")
+      // 특수문자 마감 정리 (예: "별바다 -" -> "별바다")
       head = head.replace(/[\s\-_:|]+$/, '').trim();
       episodeHead = head;
       if (head) {
@@ -160,7 +160,7 @@ function keepDominantEpisodeDir(entries) {
  * 링크에도 같은 규칙이 적용된다.
  *
  * 회차 번호는 **링크 텍스트**에서만 읽는다. 주소에서 읽으려 하면
- * `/manhwa/2/29315` 같은 불투명한 게시물 번호를 회차로 착각한다.
+ * `/manhwa/2/55501` 같은 불투명한 게시물 번호를 회차로 착각한다.
  *
  * @param {Array<{href: string, text: string}>} links
  * @returns {Array<{url: string, label: string, episodeNum: number}>}
@@ -236,7 +236,7 @@ export function selectEpisodeLinks(links) {
     }));
 }
 
-/** "헬퍼 에필로그" 에서 본편 head "헬퍼" 를 떼면 구분 텍스트 "에필로그"만 남는다 */
+/** "등대지기 에필로그" 에서 본편 head "등대지기" 를 떼면 구분 텍스트 "에필로그"만 남는다 */
 function stripHeadPrefix(head, mainHead) {
   if (mainHead && head.startsWith(mainHead)) return head.slice(mainHead.length).trim();
   return head;
@@ -287,8 +287,8 @@ export function findListPageUrls(links, listUrl) {
 /**
  * "작품명 + 작품명(가운데 말줄임)" 로 반복된 제목을 작품명 하나로 접는다.
  *
- * 뉴토키 실측: 같은 작품인데 1~10화는 "나의 히어로 아카데미아 6~10화",
- * 11화부터는 "나의 히어로 아카데미아 나의 히어로 아카데…미아 11~15화" 로 온다.
+ * 뉴토키 실측: 같은 작품인데 1~10화는 "나의 초록섬 아카데미아 6~10화",
+ * 11화부터는 "나의 초록섬 아카데미아 나의 초록섬 아카데…미아 11~15화" 로 온다.
  * 안 접으면 작품명이 달라져 다음 화 이동이 "다른 작품" 으로 막힌다.
  * 뒷부분이 앞부분과 똑같거나, 말줄임 앞뒤가 앞부분의 머리·꼬리와 맞을 때만 접는다.
  */

@@ -3,8 +3,8 @@ import assert from 'node:assert/strict';
 
 test('AnimePlayer: 오프닝/엔딩 타임스탬프 스킵 로직 검증', () => {
   const mockAnime = {
-    seriesTitle: '원피스',
-    episodeNumber: 945,
+    seriesTitle: '별바다',
+    episodeNumber: 12,
     streamUrl: 'https://example.com/stream.m3u8',
     timestamps: {
       op: { startTime: 85.5, endTime: 175.5 },

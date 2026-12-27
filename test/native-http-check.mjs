@@ -96,12 +96,11 @@ assert.equal(shouldTryDirectImage('other.example'), true, '다른 호스트는 �
 
 // 페이지 charset 고르기 — CP949 사이트(실측 wftoon227.com)를 UTF-8 로 읽으면 제목·링크가 죽는다.
 // Node 에는 CP949 인코더가 없고(TextEncoder 는 UTF-8 전용) iconv 모듈도 안 쓴다 —
-// 그래서 바이트를 그대로 박아둔다. 만든 법: printf '헬퍼 2 : 킬베로스 42화' | iconv -f UTF-8 -t CP949 | xxd -p
+// 그래서 바이트를 그대로 박아둔다. 만든 법: printf '등대지기 2 : 푸른항로 7화' | iconv -f UTF-8 -t CP949 | xxd -p
 {
   const CP949_TITLE = Uint8Array.from([
-    0xc7, 0xef, 0xc6, 0xdb, 0x20, 0x32, 0x20, 0x3a, 0x20,
-    0xc5, 0xb3, 0xba, 0xa3, 0xb7, 0xce, 0xbd, 0xba, 0x20, 0x34, 0x32, 0xc8, 0xad,
-  ]); // '헬퍼 2 : 킬베로스 42화'
+    0xb5, 0xee, 0xb4, 0xeb, 0xc1, 0xf6, 0xb1, 0xe2, 0x20, 0x32, 0x20, 0x3a, 0x20, 0xc7, 0xaa, 0xb8, 0xa5, 0xc7, 0xd7, 0xb7, 0xce, 0x20, 0x37, 0xc8, 0xad,
+  ]); // '등대지기 2 : 푸른항로 7화'
   const CP949_NEXT = Uint8Array.from([0xb4, 0xd9, 0xc0, 0xbd, 0xc8, 0xad]); // '다음화'
   const ascii = (text) => Uint8Array.from(Buffer.from(text, 'binary'));
   const bytesOf = (...parts) => Uint8Array.from(Buffer.concat(parts.map(Buffer.from)));
@@ -115,7 +114,7 @@ assert.equal(shouldTryDirectImage('other.example'), true, '다른 호스트는 �
   );
   assert.equal(
     decodePageBytes(CP949_TITLE, 'text/html; charset=euc-kr'),
-    '헬퍼 2 : 킬베로스 42화',
+    '등대지기 2 : 푸른항로 7화',
     'CP949 제목이 글자 그대로 복원돼야 서재·기록에 뭉개진 이름이 안 들어간다'
   );
 
@@ -152,8 +151,8 @@ assert.equal(shouldTryDirectImage('other.example'), true, '다른 호스트는 �
   // 6. 회귀 — 인코딩 버그가 "다음 화" 를 다른 만화로 보낸 경로 그대로:
   //    수집기는 링크의 `다음화` 글자로 다음 화를 찾는다. UTF-8 로 잘못 읽으면 그 글자가 U+FFFD 로
   //    죽어 절대 안 맞고, 쿼리 증가 추측으로 떨어져 작품 id 를 올렸다
-  //    (실측: `?toon=185&num=42` 는 다음 화가 아니라 `호박장군 41화`)
-  const nav = bytesOf(ascii('<a href="/view?toon=184&num=43">'), CP949_NEXT, ascii('</a>'));
+  //    (실측: `?toon=11&num=7` 는 다음 화가 아니라 `수박대장 6화`)
+  const nav = bytesOf(ascii('<a href="/view?toon=10&num=8">'), CP949_NEXT, ascii('</a>'));
   const brokenText = decodePageBytes(nav, 'text/html'); // 선언 없음 → UTF-8 로 읽힌다
   assert.ok(brokenText.includes('�'), 'CP949 바이트를 UTF-8 로 읽으면 U+FFFD 가 나온다');
   assert.equal(

@@ -3,13 +3,13 @@ import assert from 'node:assert/strict';
 import { isAnilifeUrl, parseAnilifeWatchId, parseAnilifePage } from '../src/collect/anilifeCollector.js';
 
 test('anilifeCollector: URL 판별 및 UUID 추출', () => {
-  assert.equal(isAnilifeUrl('https://anilife.app/watch?id=32bd6d4c-e5bb-4124-a890-e389a30007ea'), true);
-  assert.equal(isAnilifeUrl('https://evil-anilife.app/watch?id=32bd6d4c-e5bb-4124-a890-e389a30007ea'), false);
-  assert.equal(isAnilifeUrl('http://anilife.app/watch?id=32bd6d4c-e5bb-4124-a890-e389a30007ea'), false);
+  assert.equal(isAnilifeUrl('https://anilife.app/watch?id=00000000-0000-4000-8000-000000000001'), true);
+  assert.equal(isAnilifeUrl('https://evil-anilife.app/watch?id=00000000-0000-4000-8000-000000000001'), false);
+  assert.equal(isAnilifeUrl('http://anilife.app/watch?id=00000000-0000-4000-8000-000000000001'), false);
   assert.equal(isAnilifeUrl('https://naver.com'), false);
-  assert.equal(parseAnilifeWatchId('https://anilife.app/watch?id=32bd6d4c-e5bb-4124-a890-e389a30007ea'), '32bd6d4c-e5bb-4124-a890-e389a30007ea');
+  assert.equal(parseAnilifeWatchId('https://anilife.app/watch?id=00000000-0000-4000-8000-000000000001'), '00000000-0000-4000-8000-000000000001');
   assert.equal(parseAnilifeWatchId('https://anilife.app/watch?id=not-a-uuid'), null);
-  assert.equal(parseAnilifeWatchId('https://anilife.app/content?id=32bd6d4c-e5bb-4124-a890-e389a30007ea'), null);
+  assert.equal(parseAnilifeWatchId('https://anilife.app/content?id=00000000-0000-4000-8000-000000000001'), null);
 });
 
 test('anilifeCollector: 현재 Nuxt SSR payload를 서재 메타데이터로 변환', () => {
@@ -32,10 +32,10 @@ test('anilifeCollector: 현재 Nuxt SSR payload를 서재 메타데이터로 변
   `;
   const parsed = parseAnilifePage(
     html,
-    'https://anilife.app/watch?id=26050e24-2175-4e15-855d-d864120abc30'
+    'https://anilife.app/watch?id=00000000-0000-4000-8000-000000000002'
   );
 
-  assert.equal(parsed.id, '26050e24-2175-4e15-855d-d864120abc30');
+  assert.equal(parsed.id, '00000000-0000-4000-8000-000000000002');
   assert.equal(parsed.kind, 'anime');
   assert.equal(parsed.seriesTitle, '내가 인기 없는 것은 아무리 생각해도 너희들이 나빠!');
   assert.equal(parsed.episodeNumber, 6);
@@ -48,18 +48,18 @@ test('anilifeCollector: 2단계 HTML/Next.js 데이터 및 타임스탬프 파�
   const mockHtml = `
     <html>
       <head>
-        <title>원피스 - 945화 | 애니라이프</title>
+        <title>별바다 - 12화 | 애니라이프</title>
         <meta property="og:description" content="원념의 단팥죽" />
-        <meta property="og:image" content="https://anilife.app/poster/onepiece.jpg" />
+        <meta property="og:image" content="https://anilife.app/poster/starsea.jpg" />
         <script id="__NEXT_DATA__" type="application/json">
           {
             "props": {
               "pageProps": {
-                "animeTitle": "원피스",
-                "episodeNo": 945,
-                "streamUrl": "https://stream.anilife.app/onepiece/945.m3u8",
+                "animeTitle": "별바다",
+                "episodeNo": 12,
+                "streamUrl": "https://stream.anilife.app/starsea/12.m3u8",
                 "episodes": [
-                  { "id": "32bd6d4c-e5bb-4124-a890-e389a30007ea", "episodeNo": 945, "title": "945화" },
+                  { "id": "00000000-0000-4000-8000-000000000001", "episodeNo": 12, "title": "12화" },
                   { "id": "99aa88bb-77cc-4124-a890-e389a30007eb", "episodeNo": 946, "title": "946화" }
                 ],
                 "skipTimes": {
@@ -75,11 +75,11 @@ test('anilifeCollector: 2단계 HTML/Next.js 데이터 및 타임스탬프 파�
     </html>
   `;
 
-  const parsed = parseAnilifePage(mockHtml, 'https://anilife.app/watch?id=32bd6d4c-e5bb-4124-a890-e389a30007ea');
+  const parsed = parseAnilifePage(mockHtml, 'https://anilife.app/watch?id=00000000-0000-4000-8000-000000000001');
   assert.notEqual(parsed, null);
-  assert.equal(parsed.seriesTitle, '원피스');
-  assert.equal(parsed.episodeNumber, 945);
-  assert.equal(parsed.streamUrl, 'https://stream.anilife.app/onepiece/945.m3u8');
+  assert.equal(parsed.seriesTitle, '별바다');
+  assert.equal(parsed.episodeNumber, 12);
+  assert.equal(parsed.streamUrl, 'https://stream.anilife.app/starsea/12.m3u8');
   assert.equal(parsed.episodesMap.length, 2);
   assert.equal(parsed.episodesMap[1].id, '99aa88bb-77cc-4124-a890-e389a30007eb');
   assert.equal(parsed.timestamps.op.startTime, 85.5);

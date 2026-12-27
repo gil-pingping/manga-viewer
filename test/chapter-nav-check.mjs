@@ -186,7 +186,7 @@ check('인접 화 주소를 챕터에 실어둔다', () => {
   const r = upsertChapter(
     [],
     {
-      title: '249화',
+      title: '7화',
       targetUrl: 'https://x.test/249',
       prevUrl: 'https://x.test/248',
       nextUrl: 'https://x.test/250',
@@ -260,14 +260,14 @@ check('표지 주소는 챕터에 남고, 나중에 빈 값이 와도 지워지�
 console.log('\n인접 이동이 작품을 넘어갔는지 판정');
 
 check('같은 작품의 다른 회차는 정상 이동이다', () => {
-  assert.equal(isSameSeries('헬퍼 2 : 킬베로스 42화', '헬퍼 2 : 킬베로스 43화'), true);
+  assert.equal(isSameSeries('등대지기 2 : 푸른항로 7화', '등대지기 2 : 푸른항로 8화'), true);
 });
 
-// 실측 회귀: ?toon=184&num=42 의 다음 주소로 저장된 ?toon=185&num=42 를 열어보니
-// 호박장군 41화였다 (toon 은 작품 id 다). 이걸 통과시키면 다른 작품이 조용히 열린다
+// 실측 회귀: ?toon=10&num=7 의 다음 주소로 저장된 ?toon=11&num=7 를 열어보니
+// 수박대장 6화였다 (toon 은 작품 id 다). 이걸 통과시키면 다른 작품이 조용히 열린다
 check('다음 화 링크가 다른 작품으로 튀면 막는다', () => {
   assert.equal(
-    isSameSeries('헬퍼 2 : 킬베로스 42화', '호박장군 41화'),
+    isSameSeries('등대지기 2 : 푸른항로 7화', '수박대장 6화'),
     false,
     '작품이 바뀌었는데 통과시키면 "다음 화"가 남의 만화를 연다'
   );
@@ -276,14 +276,14 @@ check('다음 화 링크가 다른 작품으로 튀면 막는다', () => {
 // 뉴토키 실측 회귀: 묶음 회차 제목의 "1~"/"6~" 가 작품명에 붙어 다음 화가 막혔다
 check('묶음 회차(1~5화 → 6~10화)는 같은 작품이다', () => {
   assert.equal(
-    isSameSeries('나의 히어로 아카데미아 1~5화', '나의 히어로 아카데미아 6~10화'),
+    isSameSeries('나의 초록섬 아카데미아 1~5화', '나의 초록섬 아카데미아 6~10화'),
     true
   );
   // 실제 저장된 제목 그대로: 11화부터 작품명이 말줄임으로 한 번 더 붙는다
   assert.equal(
     isSameSeries(
-      '나의 히어로 아카데미아 6~10화 - 마나토끼 미리보기',
-      '나의 히어로 아카데미아 나의 히어로 아카데…미아 11~15화 - 마나토끼 미리보기'
+      '나의 초록섬 아카데미아 6~10화 - 마나토끼 미리보기',
+      '나의 초록섬 아카데미아 나의 초록섬 아카데…미아 11~15화 - 마나토끼 미리보기'
     ),
     true
   );
@@ -291,9 +291,9 @@ check('묶음 회차(1~5화 → 6~10화)는 같은 작품이다', () => {
 
 // 번호를 못 읽는 제목으로 막으면 번호 표기가 없는 사이트에서 이동 자체가 죽는다
 check('회차 번호를 못 읽는 제목은 이동을 막지 않는다', () => {
-  assert.equal(isSameSeries('헬퍼 2 : 킬베로스 42화', '어떤 만화'), true);
-  assert.equal(isSameSeries('헬퍼 2 : 킬베로스 42화', '프롤로그'), true);
-  assert.equal(isSameSeries('', '호박장군 41화'), true);
+  assert.equal(isSameSeries('등대지기 2 : 푸른항로 7화', '어떤 만화'), true);
+  assert.equal(isSameSeries('등대지기 2 : 푸른항로 7화', '프롤로그'), true);
+  assert.equal(isSameSeries('', '수박대장 6화'), true);
   assert.equal(isSameSeries(null, undefined), true);
 });
 

@@ -677,8 +677,8 @@ async function reloadCurrentChapter({ silent = false } = {}) {
 async function storeHarvestedChapter(harvested, idPrefix, from = null) {
   /**
    * 인접 화 주소가 다른 작품으로 이어지면 열지도, 저장하지도 않는다.
-   * 실측: `?toon=184&num=42`(헬퍼 2 : 킬베로스 42화) 의 다음화 링크를 못 읽어
-   * 주소 추측으로 내려갔고, toon(작품 id)이 185 로 올라가 호박장군 41화가
+   * 실측: `?toon=10&num=7`(등대지기 2 : 푸른항로 7화) 의 다음화 링크를 못 읽어
+   * 주소 추측으로 내려갔고, toon(작품 id)이 11 로 올라가 수박대장 6화가
    * "다음 화"로 열렸다. 조용히 다른 작품을 보여주는 게 최악이다.
    */
   if (from && !isSameSeries(harvested?.title, from.title, harvested?.targetUrl, from.sourceUrl)) {

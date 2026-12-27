@@ -4,7 +4,7 @@ import { isSameSeries } from '../src/core/chapterNav.js';
 import { groupChaptersBySeries, parseSeriesAndEpisode } from '../src/core/series.js';
 import { startApp, chapterUrl } from './fixtures/app-harness.mjs';
 
-const base = 'https://newtoki1.org/manhwa/34911';
+const base = 'https://newtoki1.org/manhwa/10001';
 const full = '어느 만화는 제목이 아주 길어서';
 const chapters = [
   ['16', `${base}/1769249`], ['17-1', `${base}/1771012`],
@@ -25,11 +25,11 @@ assert.deepEqual(
 );
 
 // 작품 번호가 같으면 제목 표기가 달라도 같은 만화, 다르면 제목이 같아도 다른 만화
-assert.ok(isSameSeries('가 1화', '나 2화', `${base}/1`, 'https://newtoki2.org/manhwa/34911/9'));
-assert.ok(!isSameSeries('가 1화', '가 2화', `${base}/1`, 'https://newtoki1.org/manhwa/34912/9'));
+assert.ok(isSameSeries('가 1화', '나 2화', `${base}/1`, 'https://newtoki2.org/manhwa/10001/9'));
+assert.ok(!isSameSeries('가 1화', '가 2화', `${base}/1`, 'https://newtoki1.org/manhwa/10002/9'));
 // 번호가 없거나 짧은 주소는 제목으로 판정한다
 assert.ok(!isSameSeries('가 1화', '나 2화', 'https://x.test/manhwa/2/1', 'https://x.test/manhwa/2/2'));
-assert.ok(!isSameSeries('헬퍼 2 42화', '호박장군 41화', 'https://w.test/view?toon=184&num=42', 'https://w.test/view?toon=185&num=42'));
+assert.ok(!isSameSeries('등대지기 2 7화', '수박대장 6화', 'https://w.test/view?toon=10&num=7', 'https://w.test/view?toon=11&num=7'));
 
 const groups = groupChaptersBySeries([
   ...chapters,

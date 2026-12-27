@@ -347,7 +347,7 @@ cd android && JAVA_HOME=/opt/homebrew/opt/openjdk@21/libexec/openjdk.jdk/Content
 
 ## 완료 기준
 
-- 원피스 1000화 이상 목록이 reload·OTA·in-place APK update 뒤 그대로 남는다.
+- 별바다 1000화 이상 목록이 reload·OTA·in-place APK update 뒤 그대로 남는다.
 - progress/settings/last chapter도 복원된다.
 - 데이터 삭제는 사용자 명시 삭제에서만 일어난다.
 - 백업 export/import로 앱 삭제 후 메타데이터를 복구할 수 있다.

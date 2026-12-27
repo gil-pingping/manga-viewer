@@ -311,8 +311,8 @@ export function extractSeriesCover(doc, baseUrl) {
  */
 /**
  * 회차 링크 안에 붙는 댓글 수·조회수 배지의 class 표식.
- * 뉴토키 실측: "헬퍼 후기<span class="…title-metric is-comment">1</span>" 의
- * textContent 가 "헬퍼 후기 1" 이 되어 후기가 1화로 오인됐다. 제목이 아닌
+ * 뉴토키 실측: "등대지기 후기<span class="…title-metric is-comment">1</span>" 의
+ * textContent 가 "등대지기 후기 1" 이 되어 후기가 1화로 오인됐다. 제목이 아닌
  * 텍스트는 읽기 전에 떼어낸다.
  */
 const LINK_METRIC_CLASS = /metric|comment|count|badge|reply/i;
