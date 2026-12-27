@@ -5,6 +5,7 @@
  *   GET      /api/proxy-image?url=&ref=   이미지 바이너리 중계 (스트리밍)
  *   GET      /api/fetch-page?url=         HTML 가져오기
  *   GET|POST /api/auth?t=                 토큰 확인 후 쿠키 발급
+ *   POST     /api/device                  태블릿 열쇠(해시) 등록·접속 기록
  *   GET      /api/render-page             501 — Worker 에는 브라우저가 없다
  *   그 밖에                                정적 자산
  *
@@ -14,6 +15,10 @@
  *
  * 왜 인증이 붙는가: 이 주소는 인터넷에 공개된다. 그냥 두면 누구나 쓰는
  * 오픈 프록시가 되어 남의 트래픽을 대신 내주게 된다.
+ *
+ * 자격은 둘이다. MV_TOKEN(웹판에서 `?t=` 로 넣는 값)과, 태블릿이 스스로 만든 열쇠.
+ * 태블릿 열쇠는 서버에 SHA-256 만 둔다(MV_DEVICE_HASH 시크릿, 쉼표로 여러 개).
+ * 어느 쪽도 앱 번들에 넣지 않는다 — 번들은 누구나 받는 파일이다.
  */
 
 import {
@@ -76,38 +81,82 @@ function readCookie(request, name) {
 }
 
 /**
- * 토큰이 설정돼 있지 않으면 모든 /api 를 막는다.
+ * 통과하면 `{ kind }`, 아니면 `{ denied }`.
  *
- * 실수로 시크릿 없이 배포했을 때 "누구나 쓰는 프록시"가 되는 것보다
- * "내가 못 쓰는 프록시"가 낫다. 실패는 닫히는 쪽으로.
+ * 토큰이 설정돼 있지 않으면 모든 /api 를 막는다. 실수로 시크릿 없이 배포했을 때
+ * "누구나 쓰는 프록시"가 되는 것보다 "내가 못 쓰는 프록시"가 낫다.
  */
 async function authorize(request, env) {
   if (!env.MV_TOKEN) {
-    return textError(
-      503,
-      'MV_TOKEN 시크릿이 설정되지 않았습니다.\n' +
-        'npx wrangler secret put MV_TOKEN 으로 넣은 뒤 다시 배포하세요.'
-    );
+    return {
+      denied: textError(
+        503,
+        'MV_TOKEN 시크릿이 설정되지 않았습니다.\n' +
+          'npx wrangler secret put MV_TOKEN 으로 넣은 뒤 다시 배포하세요.'
+      ),
+    };
   }
 
   const expected = await sha256Hex(env.MV_TOKEN);
-  if (constantTimeEqual(readCookie(request, COOKIE_NAME), expected)) return null; // 통과
+  if (constantTimeEqual(readCookie(request, COOKIE_NAME), expected)) return { kind: 'cookie' };
 
   /**
-   * 네이티브 앱(APK)은 쿠키 세션이 없다 — 토큰을 요청에 직접 실어 보낸다.
+   * 네이티브 앱(APK)은 쿠키 세션이 없다 — 자격을 요청에 직접 실어 보낸다.
    * 왜 필요한가: 통신사에 따라 만화 사이트·CDN 의 TLS 를 리셋하는 회선이
    * 있어(실측: SNI 필터) 기기 직접 연결이 통째로 죽는다. 그때 Worker 를
-   * 중계로 쓰는 폴백이 이 경로다. 비교는 쿠키와 같은 상수시간 비교.
+   * 중계로 쓰는 폴백이 이 경로다.
    */
   const url = new URL(request.url);
   const direct = request.headers.get('x-mv-token') || url.searchParams.get('t') || '';
-  if (direct && constantTimeEqual(String(direct), env.MV_TOKEN)) return null;
+  if (direct) {
+    if (constantTimeEqual(String(direct), env.MV_TOKEN)) return { kind: 'token' };
 
-  return json(401, {
-    ok: false,
-    error: '인증이 필요합니다. 토큰이 붙은 주소로 한 번 열어주세요 (?t=...).',
-    needsAuth: true,
-  });
+    const hash = await sha256Hex(direct);
+    const approved = String(env.MV_DEVICE_HASH || '').split(',');
+    if (approved.some((item) => constantTimeEqual(item.trim(), hash))) return { kind: 'device' };
+  }
+
+  return {
+    denied: json(401, {
+      ok: false,
+      error: '인증이 필요합니다. 토큰이 붙은 주소로 한 번 열어주세요 (?t=...).',
+      needsAuth: true,
+    }),
+  };
+}
+
+const DEVICE_LIST = 'devices';
+const MAX_DEVICES = 5;
+
+/**
+ * 태블릿이 부팅할 때 자기 열쇠의 해시와 앱 버전을 알린다.
+ *
+ * 승인 전 열쇠를 처음 알아내는 길이고, 태블릿이 어느 버전으로 넘어왔는지 확인하는 기록이다.
+ * 남기는 것은 해시·앱 버전·시각·자격 종류뿐 — 주소나 읽은 만화는 남기지 않는다.
+ */
+async function handleDevice(request, env, kind) {
+  if (request.method !== 'POST') return json(405, { ok: false, error: 'POST 만 받습니다.' });
+  if (!env.DEVICES) return json(503, { ok: false, error: '기기 저장소가 연결되지 않았습니다.' });
+
+  let body = null;
+  try {
+    body = await request.json();
+  } catch {
+    /* 아래 형식 검사에서 거른다 */
+  }
+  const { key, version } = body || {};
+  if (!/^[a-f0-9]{64}$/.test(key || '') || !/^v\d{1,3}\.\d{1,3}\.\d{1,3}$/.test(version || '')) {
+    return json(400, { ok: false, error: '형식이 맞지 않습니다.' });
+  }
+
+  const devices = JSON.parse((await env.DEVICES.get(DEVICE_LIST)) || '{}');
+  if (!devices[key] && Object.keys(devices).length >= MAX_DEVICES) {
+    return json(429, { ok: false, error: '등록 가능한 기기 수를 넘었습니다.' });
+  }
+  const seen = new Date().toISOString();
+  devices[key] = { version, auth: kind, first: devices[key]?.first || seen, seen };
+  await env.DEVICES.put(DEVICE_LIST, JSON.stringify(devices));
+  return json(200, { ok: true });
 }
 
 async function handleAuth(request, env) {
@@ -384,10 +433,20 @@ export default {
       return env.ASSETS.fetch(request);
     }
 
+    // 사용량 제한은 자격 검사보다 먼저 — 틀린 자격으로 두드리는 것도 센다
+    if (env.LIMITER) {
+      const { success } = await env.LIMITER.limit({
+        key: request.headers.get('cf-connecting-ip') || 'unknown',
+      });
+      if (!success) return json(429, { ok: false, error: '요청이 너무 많습니다. 잠시 뒤 다시 시도하세요.' });
+    }
+
     if (path === '/api/auth') return handleAuth(request, env);
 
-    const denied = await authorize(request, env);
+    const { kind, denied } = await authorize(request, env);
     if (denied) return denied;
+
+    if (path === '/api/device') return handleDevice(request, env, kind);
 
     if (path === '/api/proxy-image') return handleProxyImage(request);
     if (path === '/api/fetch-page') return handleFetchPage(request);

@@ -62,6 +62,31 @@ export function pageRequestHeaders(refererUrl) {
   return headers;
 }
 
+/** 내부망·루프백·예약 대역인가. 숫자 IP 의 변형 표기는 URL 파서가 이미 점 넷으로 정규화한다 */
+export function isPrivateHost(hostname) {
+  const host = String(hostname).toLowerCase().replace(/^\[|\]$/g, '').replace(/\.+$/, '');
+
+  if (host.includes(':')) {
+    // IPv6: 루프백·미지정·IPv4 매핑·사설(fc/fd)·링크로컬·멀티캐스트
+    return host === '::' || host === '::1' || host.startsWith('::ffff:') || host.startsWith('64:ff9b:') ||
+      /^(f[cd][0-9a-f]{2}|fe[89ab][0-9a-f]|ff[0-9a-f]{2}):/.test(host);
+  }
+
+  return (
+    host === 'localhost' ||
+    host === '0' ||
+    /\.(localhost|local|internal|home\.arpa)$/.test(host) ||
+    /^(0|10|127)\./.test(host) ||
+    /^100\.(6[4-9]|[7-9]\d|1[01]\d|12[0-7])\./.test(host) || // CGNAT·Tailscale
+    /^169\.254\./.test(host) ||
+    /^172\.(1[6-9]|2\d|3[01])\./.test(host) ||
+    /^192\.168\./.test(host) ||
+    /^198\.1[89]\./.test(host) ||
+    /^(22[4-9]|2[34]\d|25[0-5])\.\d+\.\d+\.\d+$/.test(host) ||
+    /^0x7f/.test(host)
+  );
+}
+
 /**
  * 가져와도 되는 주소인가.
  *
@@ -84,27 +109,7 @@ export function assertFetchableUrl(rawUrl, allowPrivate) {
     throw new Error('http/https 주소만 가져올 수 있습니다.');
   }
 
-  let cleanHost = parsed.hostname.toLowerCase().replace(/^\[|\]$/g, '');
-
-  const isBlockedHost =
-    cleanHost === 'localhost' ||
-    cleanHost.endsWith('.localhost') ||
-    cleanHost.endsWith('.internal') ||
-    cleanHost === '::1' ||
-    cleanHost === '0.0.0.0' ||
-    cleanHost === '0' ||
-    cleanHost.startsWith('::ffff:') ||
-    /^127\./.test(cleanHost) ||
-    /^10\./.test(cleanHost) ||
-    /^192\.168\./.test(cleanHost) ||
-    /^169\.254\./.test(cleanHost) ||
-    /^172\.(1[6-9]|2\d|3[01])\./.test(cleanHost) ||
-    /^f[cd][0-9a-f]{2}:/.test(cleanHost) ||
-    /^fe80:/.test(cleanHost) ||
-    /^0x7f/i.test(cleanHost) ||
-    /^0177\./.test(cleanHost);
-
-  if (isBlockedHost && !allowPrivate) {
+  if (isPrivateHost(parsed.hostname) && !allowPrivate) {
     throw new Error(
       '사설망 주소는 가져올 수 없습니다. ' +
         '로컬 테스트 사이트라면 이 기기(localhost)에서 뷰어를 열고 시도하세요.'
@@ -112,6 +117,27 @@ export function assertFetchableUrl(rawUrl, allowPrivate) {
   }
 
   return parsed;
+}
+
+const MAX_REDIRECTS = 10;
+
+/**
+ * 리다이렉트를 한 칸씩 직접 따라가며 주소를 다시 검사한다.
+ * `redirect: 'follow'` 는 검사를 통과한 공개 주소가 내부망으로 넘기는 것을 그대로 따라간다.
+ * 처음 주소가 내부망이면 호출자가 이미 허용한 것(루프백에서 쓰는 개발 서버)이다.
+ */
+async function fetchFollowing(url, headers) {
+  let target = new URL(url);
+  const allowPrivate = isPrivateHost(target.hostname);
+  const signal = AbortSignal.timeout(FETCH_TIMEOUT_MS);
+  for (let hop = 0; hop <= MAX_REDIRECTS; hop++) {
+    const res = await fetch(target.href, { headers, redirect: 'manual', signal });
+    const location = [301, 302, 303, 307, 308].includes(res.status) && res.headers.get('location');
+    if (!location) return res;
+    await res.body?.cancel();
+    target = assertFetchableUrl(new URL(location, target).href, allowPrivate);
+  }
+  throw new Error('리다이렉트가 너무 많습니다.');
 }
 
 /**
@@ -127,11 +153,7 @@ export async function upstreamFetch(url, headers) {
   for (let attempt = 0; attempt < 2; attempt++) {
     if (attempt > 0) await new Promise((r) => setTimeout(r, 700));
     try {
-      const res = await fetch(url, {
-        headers,
-        redirect: 'follow',
-        signal: AbortSignal.timeout(FETCH_TIMEOUT_MS),
-      });
+      const res = await fetchFollowing(url, headers);
       // 5xx 는 재시도할 가치가 있다. 4xx 는 다시 해도 같은 답이 온다.
       if (res.status >= 500 && attempt === 0) {
         lastErr = new Error(`상류 ${res.status}`);

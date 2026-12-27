@@ -19,7 +19,21 @@
     "run_worker_first": ["/api/*", "/ota/latest.json"]
   },
 
+  // 예전 버전 주소(<버전>-manga-viewer...)는 그 버전의 예전 파일과 예전 시크릿으로 돈다.
+  // 켜 두면 토큰을 바꿔도 옛 토큰이 거기서 계속 통한다.
+  "preview_urls": false,
+
+  // 태블릿 열쇠 등록·접속 기록 (해시·앱 버전·시각만)
+  "kv_namespaces": [{ "binding": "DEVICES", "id": "74fc6d744c2246c7838ca6ad0cd1e243" }],
+
+  // IP 당 1분 요청 수. 200장짜리 화를 중계로 받아도 남는 값
+  "ratelimits": [
+    { "name": "LIMITER", "namespace_id": "1001", "simple": { "limit": 1200, "period": 60 } }
+  ],
+
   "observability": {
-    "enabled": true
+    "enabled": true,
+    // 요청 기록에는 ?url= 에 읽은 만화 주소가 그대로 남는다 — 끈다
+    "logs": { "invocation_logs": false }
   }
 }

@@ -38,12 +38,14 @@ import {
   fetchPageDocument,
   resolvePageImageUrl,
   fetchPageImage,
+  proxyAuthToken,
 } from './src/platform/nativeHttp.js';
 import {
   confirmBundleReady,
   finishStartupAndApplyUpdate,
   getCurrentBundleId,
 } from './src/platform/liveUpdate.js';
+import { loadDeviceKey, registerDevice } from './src/platform/deviceKey.js';
 import { createImageWarmup } from './src/platform/imageWarmup.js';
 import { APP_VERSION, BUILD_TIME } from './src/version.js';
 import {
@@ -2436,6 +2438,14 @@ function showStorageFailure(error) {
   });
 }
 
+/** 태블릿 열쇠를 만들고 해시와 앱 버전을 중계 서버에 알린다. 부팅을 막지 않는다 */
+async function reportDevice() {
+  if (!isNativeApp()) return;
+  const hash = await registerDevice(await loadDeviceKey(), proxyAuthToken());
+  $('device-tag').textContent = hash.slice(0, 6);
+  $('device-row').hidden = false;
+}
+
 async function boot() {
   // 데이터와 무관하게 즉시 시작한다. 적용은 ready + 저장 flush 성공 뒤에만 한다.
   const ready = confirmBundleReady();
@@ -2447,6 +2457,8 @@ async function boot() {
     await ready.catch((readyError) => console.warn('[OTA] ready 신고 실패', readyError));
     return;
   }
+
+  reportDevice().catch((error) => console.warn('[중계] 기기 등록 실패', error));
 
   try {
     await ready;
