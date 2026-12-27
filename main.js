@@ -28,6 +28,7 @@ import * as library from './src/library.js';
 import {
   deleteCatalogItems,
   getKv,
+  putKv,
   listCatalogItems,
   mergeLegacyCatalog,
   putCatalogItem,
@@ -184,6 +185,7 @@ const el = {
   btnMore: $('btn-more'),
   btnAutoScroll: $('btn-auto-scroll'),
   btnBookmark: $('btn-bookmark'),
+  btnPairShift: $('btn-pair-shift'),
   autoBar: $('auto-bar'),
   btnMoreSave1: $('btn-more-save1'),
   btnMoreSave10: $('btn-more-save10'),
@@ -407,6 +409,9 @@ let openToken = 0;
 let scrubPreview = null;
 let autoScroll = null;
 let bookmarks = [];
+/** 작품별 두 장 짝 맞춤: { 작품 제목: 1 } */
+let pairShifts = {};
+const PAIR_SHIFT_KEY = 'pairShift.v1';
 
 /** 위쪽 제목 옆 화 표시. 주소로 연 화의 기본 이름 "불러옴" 은 알려주는 게 없고 제목 자리만 먹는다 */
 function chapterBadge(label) {
@@ -494,6 +499,7 @@ async function openChapter(chapterId, pageNumber, offset) {
   // 그 안에서 미리 받기를 찾는다 — 뒤에 걸면 같은 화를 두 번 수집하고 한쪽이 거절당한다.
   prefetchNextChapter(chapter);
   warmedForChapterId = null; // 다시 연 화도 끝 근처에서 다음 화를 다시 받아둔다
+  engine.pairShift = pairShifts[currentSeriesTitle()] ? 1 : 0; // loadChapter 가 바로 그린다
   // 화를 넘겨 여는 것(pageNumber 지정)은 그 장 맨 위부터
   engine.loadChapter(forEngine, startAt, offset ?? (pageNumber == null ? readStripOffset(chapter.id, startAt) : 0));
   preloadBrowserImages(forEngine);
@@ -1543,6 +1549,21 @@ function renderEpisodeList(series) {
   el.libScroll.scrollTop = scrollTop;
 }
 
+/** 짝이 밀렸을 때 한 번 눌러 맞춘다. 작품마다 기억한다 */
+async function togglePairShift() {
+  const series = currentSeriesTitle();
+  const shift = engine.pairShift ? 0 : 1;
+  engine.setPairShift(shift);
+  if (!series) return;
+  if (shift) pairShifts[series] = 1;
+  else delete pairShifts[series];
+  try {
+    await putKv(PAIR_SHIFT_KEY, pairShifts);
+  } catch {
+    toast('짝 맞춤을 저장하지 못했습니다. 지금 화에만 적용됩니다.', { error: true });
+  }
+}
+
 /** 지금 보는 쪽을 책갈피에 담는다 */
 async function bookmarkCurrentPage() {
   const info = engine?.getPageInfo();
@@ -2205,9 +2226,12 @@ function wireEvents() {
     el.btnMoreSave1.disabled = el.btnMoreSave10.disabled = !canSave(currentChapter());
     el.btnAutoScroll.classList.toggle('is-hidden', !el.viewport.classList.contains('mode-strip'));
     el.btnBookmark.disabled = !currentChapter() || isAnimeItem(currentChapter());
+    el.btnPairShift.classList.toggle('is-hidden', !el.viewport.classList.contains('mode-double'));
+    el.btnPairShift.setAttribute('aria-pressed', String(!!engine?.pairShift));
     openModal(el.modalMore);
   });
   el.btnBookmark.addEventListener('click', bookmarkCurrentPage);
+  el.btnPairShift.addEventListener('click', togglePairShift);
   el.btnMoreSave1.addEventListener('click', () => batchSave(1));
   el.btnMoreSave10.addEventListener('click', () => batchSave(10));
   // 고르면 시트를 닫는다. 각 버튼의 동작은 위에서 따로 건다
@@ -2577,6 +2601,7 @@ async function bootApp() {
   await restoreStateFromKv(state);
   await loadCatalogIntoList();
   bookmarks = await loadBookmarks().catch(() => []);
+  pairShifts = (await getKv(PAIR_SHIFT_KEY).catch(() => null)) || {};
 
   initEngine();
   applySettingsToUI();

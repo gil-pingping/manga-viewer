@@ -39,6 +39,7 @@ export class ReaderEngine {
 
     this.mode = options.mode || 'auto';
     this.direction = options.direction || 'RTL';
+    this.pairShift = 0;
     this.transitionType = options.transitionType || 'slide';
     this.zoomScale = 1;
     this.panX = 0;
@@ -652,7 +653,15 @@ export class ReaderEngine {
       index: this.currentIndex,
       mode,
       direction: this.direction,
+      shift: this.pairShift,
     });
+  }
+
+  /** 두 장 보기에서 짝을 한 장 민다(0|1). 화를 열기 전에 불러도 된다 */
+  setPairShift(shift) {
+    if (this.pairShift === shift) return;
+    this.pairShift = shift;
+    if (this.pages.length) this.render();
   }
 
   retryPage(index) {

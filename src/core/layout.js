@@ -75,22 +75,23 @@ export function resolveMode({ mode, ratios = [], viewportWidth, viewportHeight, 
  * 지금 화면에 놓을 페이지들.
  *
  * 두 장 펼침에서 첫 장은 홀로 둔다(표지). 그래야 이후 짝이 원본과 맞게 떨어진다.
+ * 표지가 없는 화는 짝이 한 장 밀리므로 shift 1 로 첫 장부터 짝짓는다.
  * 펼침 컷은 절대 다른 페이지와 나란히 놓지 않는다 — 짝 후보 어느 쪽이든
  * 펼침이면 지금 페이지를 홀로 띄운다. 뒤쪽만 검사하면 펼침 바로 다음 장에
  * 착지할 때 펼침이 옆에 붙는다.
  *
  * 반환 순서가 곧 DOM 순서다. RTL(일본 만화)은 오른쪽이 먼저이므로 뒤집는다.
  */
-export function resolveVisiblePages({ pages, index, mode, direction }) {
+export function resolveVisiblePages({ pages, index, mode, direction, shift = 0 }) {
   const current = pages[index];
   if (!current) return [];
 
   const alone = [{ page: current, index }];
 
   if (mode !== 'double') return alone;
-  if (current.isSpread || index === 0) return alone;
+  if (current.isSpread || (index === 0 && !shift)) return alone;
 
-  const firstOfPair = index % 2 === 1 ? index : index - 1;
+  const firstOfPair = index % 2 === (shift ? 0 : 1) ? index : index - 1;
   const a = pages[firstOfPair];
   const b = pages[firstOfPair + 1];
   if (!a || !b) return alone;
