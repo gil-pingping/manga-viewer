@@ -203,6 +203,9 @@ public class EpisodePlayerPlugin extends Plugin {
             if ("\"ready\"".equals(value)) {
                 waitingSince = 0;
                 cover.setVisibility(View.GONE);
+            } else if ("\"close\"".equals(value)) { // 페이지의 "← 뒤로"
+                close();
+                return;
             } else if ("\"failed\"".equals(value)) {
                 fail("영상을 불러오지 못했어요.\n잠시 뒤 다시 시도해 주세요.");
                 return;

@@ -1,4 +1,5 @@
 import { registerPlugin } from '@capacitor/core';
+import { playerNav } from './playerNav.js';
 import { skipAgent } from './skipAgent.js';
 
 const EpisodePlayer = registerPlugin('EpisodePlayer');
@@ -37,12 +38,14 @@ export const ISOLATE_PLAYER_SCRIPT = `(() => {
   return 'ready';
 })()`;
 
-/** 네이티브가 0.5초마다 돌리는 스크립트: 플레이어만 남기고, 남았으면 건너뛰기를 붙인다. */
+/** 네이티브가 0.5초마다 돌리는 스크립트: 플레이어만 남기고, 남았으면 건너뛰기와 뒤로 버튼을 붙인다. */
 export function buildPlayerScript(autoSkip) {
   return `(() => {
   const state = ${ISOLATE_PLAYER_SCRIPT};
-  // 건너뛰기가 고장 나도 영상은 평소처럼 나와야 한다
-  if (state === 'ready') try { (${skipAgent})(${Boolean(autoSkip)}); } catch {}
+  if (state !== 'ready') return state;
+  // 덧붙인 것이 고장 나도 영상은 평소처럼 나와야 한다
+  try { (${skipAgent})(${Boolean(autoSkip)}); } catch {}
+  try { if ((${playerNav})() === 'close') return 'close'; } catch {}
   return state;
 })()`;
 }
