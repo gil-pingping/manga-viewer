@@ -25,6 +25,7 @@ import { updateChapterDomain } from './src/core/linkManager.js';
 import { tapZone } from './src/core/layout.js';
 import { openInChrome, webUrl } from './src/platform/openExternal.js';
 import { openEpisodePlayer } from './src/platform/episodePlayer.js';
+import { rememberTvEpisode } from './src/core/tvShelf.js';
 import { preloadChapterImages } from './src/core/cacheManager.js';
 import * as library from './src/library.js';
 import {
@@ -44,6 +45,7 @@ import {
   fetchPageDocument,
   resolvePageImageUrl,
   fetchPageImage,
+  fetchTvWork,
 } from './src/platform/nativeHttp.js';
 import {
   confirmBundleReady,
@@ -360,7 +362,38 @@ async function playAnimeEpisode(id) {
   }
 }
 
-function openAnimeEpisode(item) {
+/** 회차 저장분을 맨 앞에 넣고 열린 서재를 다시 그린다 */
+async function saveTvItems(items) {
+  const records = items.map((item) => catalogItem(item, true));
+  const ids = new Set(records.map((item) => item.id));
+  state.chapters = [...records, ...state.chapters.filter((chapter) => !ids.has(chapter.id))];
+  saveRecentChapters(state.chapters);
+  if (el.modalEpisodes.classList.contains('is-open')) renderEpisodeList();
+  await persistCatalogItems(records);
+}
+
+/** 앱 안 영상 화면을 열고 서재에 남긴다. 저장과 제목·표지는 영상을 기다리게 하지 않는다. 열었으면 true */
+async function openTvEpisode(url, { resume = false } = {}) {
+  if (!isNativeApp()) {
+    toast('애니 회차 영상은 태블릿 앱에서만 볼 수 있어요.', { error: true });
+    return false;
+  }
+  try {
+    await openEpisodePlayer(url, { autoSkip: state.settings.autoSkip !== 'off', resume });
+  } catch (error) {
+    toast(error.message, { error: true, duration: 10000 });
+    return false;
+  }
+  rememberTvEpisode(url, { list: () => state.chapters, save: saveTvItems, fetchWork: fetchTvWork })
+    .catch(() => toast('서재에 저장하지 못했습니다.', { error: true }));
+  return true;
+}
+
+function openAnimeEpisode(item, options) {
+  if (parseAnilifeTvEpisodeUrl(item.sourceUrl)) {
+    openTvEpisode(item.sourceUrl, options);
+    return;
+  }
   const id = isAnimeItem(item) ? parseAnilifeWatchId(item.sourceUrl) : null;
   if (!id) {
     toast('애니 재생 주소가 올바르지 않습니다.', { error: true });
@@ -1668,11 +1701,19 @@ function renderShelf(seriesGroups, chapters, animeTab) {
   const grid = element('div', 'ebook-shelf');
   for (const group of seriesGroups) {
     const card = element('div', 'shelf-card');
-    const open = () => withCoverTransition(
-      card.querySelector('.shelf-cover-wrapper'),
-      () => el.epList.querySelector('.shelf-episodes-header .shelf-cover-wrapper'),
-      () => renderEpisodeList(group.seriesTitle)
-    );
+    // 저장한 회차가 하나뿐인 애니라이프 작품은 누르면 바로 영상을 이어 본다
+    const only = group.chapters.length === 1 && group.chapters[0].tvWork ? group.chapters[0] : null;
+    const open = () => {
+      if (only && !state.isShelfEditMode) {
+        openAnimeEpisode(only, { resume: true });
+        return;
+      }
+      withCoverTransition(
+        card.querySelector('.shelf-cover-wrapper'),
+        () => el.epList.querySelector('.shelf-episodes-header .shelf-cover-wrapper'),
+        () => renderEpisodeList(group.seriesTitle)
+      );
+    };
 
     const cover = createCover(group, { anime: animeTab, lazy: true });
     cover.addEventListener('click', open);
@@ -1684,7 +1725,9 @@ function renderShelf(seriesGroups, chapters, animeTab) {
 
     const { resume, started, done, total } = seriesProgress(group.chapters, progress, lastId);
     const stat = element('span', 'shelf-stat');
-    stat.append(element('span', 'shelf-count', `${group.chapters.length}화`));
+    // 앱은 영상 화면에서 어디까지 봤는지 모른다 — 저장한 것만 말한다
+    stat.append(element('span', 'shelf-count', !group.chapters[0].tvWork ? `${group.chapters.length}화`
+      : only ? `${only.parsedEpisodeLabel} 저장 · 이어보기` : `회차 ${group.chapters.length}개 · 이어보기`));
     if (!animeTab) {
       const label = done === total ? '다 읽음'
         : !started ? '안 읽음'
@@ -1730,7 +1773,7 @@ function renderShelf(seriesGroups, chapters, animeTab) {
 
   if (seriesGroups.length === 0) {
     elements.push(element('p', 'shelf-empty-notice', animeTab
-      ? '애니라이프 watch 주소를 불러오면 여기에 모입니다.'
+      ? '애니라이프 회차 주소를 불러오면 여기에 모입니다.'
       : '저장된 만화가 없습니다. 위의 "불러오기"로 담아 보세요.'));
   } else {
     const heading = element('h2', 'shelf-section', animeTab ? '애니' : '내 만화');
@@ -1779,6 +1822,10 @@ function buildContinueCard(seriesGroups, chapters) {
 function renderSeriesChaptersView(group, animeTab) {
   const progress = readProgress();
   const { resume, started, done, total } = seriesProgress(group.chapters, progress, readLastChapterId());
+  // 애니라이프 작품은 마지막에 연 저장분에서 이어 본다
+  const latestTv = group.chapters[0].tvWork
+    ? group.chapters.reduce((a, b) => (b.openedAt > a.openedAt ? b : a))
+    : null;
   // 담기는 저장된 원본 객체로 한다 (화면용 복사본에는 parsed* 필드가 붙어 있다)
   const target = state.chapters.find((c) => c.id === resume.id);
   const savedCount = group.chapters.filter((c) => state.saved.has(c.id)).length;
@@ -1789,7 +1836,7 @@ function renderSeriesChaptersView(group, animeTab) {
 
   const head = element('div', 'series-head-text');
   head.append(element('h3', '', group.seriesTitle));
-  const stats = [`${total}화`];
+  const stats = [latestTv ? `저장한 회차 ${total}개` : `${total}화`];
   if (!animeTab) stats.push(`${done}화 다 읽음`);
   if (savedCount) stats.push(`${savedCount}화 담김`);
   head.append(element('p', 'hint', stats.join(' · ')));
@@ -1798,8 +1845,10 @@ function renderSeriesChaptersView(group, animeTab) {
   const play = element('button', 'btn btn-primary');
   play.type = 'button';
   const verb = animeTab ? '보기' : started ? '이어 보기' : '읽기';
-  play.append(icon('play'), element('span', '', `${resume.parsedEpisodeLabel} ${verb}`));
-  play.addEventListener('click', () => readChapter(target, cover));
+  play.append(icon('play'), element('span', '', latestTv ? '이어보기' : `${resume.parsedEpisodeLabel} ${verb}`));
+  play.addEventListener('click', () => (latestTv
+    ? openAnimeEpisode(latestTv, { resume: true })
+    : readChapter(target, cover)));
   actions.append(play);
   head.append(actions);
 
@@ -1827,7 +1876,7 @@ function renderSeriesChaptersView(group, animeTab) {
     const anime = isAnimeItem(chapter);
     const status = anime ? 'unread' : chapterStatus(chapter, progress);
     const saved = state.saved.has(chapter.id);
-    const current = chapter.id === resume.id && (started || chapter.id === state.currentId);
+    const current = !latestTv && chapter.id === resume.id && (started || chapter.id === state.currentId);
 
     const item = element('div', `shelf-ep-item is-${status}${current ? ' is-current' : ''}`);
     const main = element('button', 'shelf-ep-main');
@@ -1876,7 +1925,8 @@ function renderSeriesChaptersView(group, animeTab) {
    * 주소를 직접 붙여넣는 수밖에 없었다. 사이트가 목록을 안 주면(회차 링크가
    * 2개 이하) 이 구역은 아예 그리지 않는다. 없는 걸 있는 척하지 않는다.
    */
-  const siteLinks = seriesEpisodeLinks.get(group.seriesTitle) || [];
+  // 같은 제목의 만화가 받은 회차 목록을 애니에 붙이지 않는다
+  const siteLinks = (!animeTab && seriesEpisodeLinks.get(group.seriesTitle)) || [];
   if (siteLinks.length > 0) {
     const loadedByUrl = new Map(
       group.chapters.filter((c) => c.sourceUrl).map((c) => [c.sourceUrl, c])
@@ -1994,19 +2044,12 @@ async function submitImport() {
 
   const tvEpisodeUrl = parseAnilifeTvEpisodeUrl(raw);
   if (tvEpisodeUrl) {
-    if (!isNativeApp()) {
-      toast('애니 회차 영상은 태블릿 앱에서만 볼 수 있어요.', { error: true });
-      return;
-    }
-    try {
-      await openEpisodePlayer(tvEpisodeUrl, { autoSkip: state.settings.autoSkip !== 'off' });
-      el.rawInput.value = '';
-      el.btnSubmitUrl.textContent = '불러오기';
-      closeModal(el.modalImport);
-      openLibrary(); // 플레이어를 닫으면 서재가 보인다
-    } catch (error) {
-      toast(error.message, { error: true, duration: 10000 });
-    }
+    if (!await openTvEpisode(tvEpisodeUrl)) return;
+    el.rawInput.value = '';
+    el.btnSubmitUrl.textContent = '불러오기';
+    closeModal(el.modalImport);
+    state.currentShelfTab = 'anime';
+    openLibrary(null); // 플레이어를 닫으면 방금 저장한 애니 칸이 보인다
     return;
   }
 

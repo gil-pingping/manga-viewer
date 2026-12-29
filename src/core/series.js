@@ -352,8 +352,15 @@ export function groupChaptersBySeries(chapters) {
   }
 
   for (const chapter of filtered) {
-    const parsed = parseSeriesAndEpisode(chapter.title || '');
-    const seriesKey = titleByWork.get(workKey(chapter.sourceUrl)) ?? parsed.seriesTitle;
+    // 애니라이프 회차는 제목을 다시 읽지 않는다 — 작품 제목 속 숫자를 회차로 읽지 않게
+    const parsed = chapter.tvWork
+      ? {
+        seriesTitle: chapter.workTitle || `애니 ${chapter.tvWork}`,
+        episodeNum: chapter.episodeNumber,
+        episodeLabel: `${chapter.episodeNumber}화`,
+      }
+      : parseSeriesAndEpisode(chapter.title || '');
+    const seriesKey = (!chapter.tvWork && titleByWork.get(workKey(chapter.sourceUrl))) || parsed.seriesTitle;
 
     if (!groups.has(seriesKey)) {
       groups.set(seriesKey, {

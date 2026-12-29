@@ -375,6 +375,18 @@ export function decodeDirectImageResponse({ status, contentType, data } = {}) {
   }
 }
 
+/** anilifeNN.tv 의 작품 정보(제목·포스터). 중계를 거치지 않고 앱이 직접 받는다. */
+export async function fetchTvWork(episodeUrl, work) {
+  const response = await nativeGet({
+    url: new URL(`/api/anime/${work}?v=playback-url-v1`, episodeUrl).href,
+    headers: { Accept: 'application/json', 'User-Agent': navigator.userAgent },
+    connectTimeout: 10000,
+    readTimeout: 10000,
+  });
+  if (response.status !== 200) throw new Error(`작품 정보를 받지 못했습니다 (${response.status}).`);
+  return (typeof response.data === 'string' ? JSON.parse(response.data) : response.data)?.item;
+}
+
 /** 표시·서재 저장 모두 같은 바이트 경로를 쓴다. */
 export async function fetchPageImage(page, { signal } = {}) {
   throwIfAborted(signal);
