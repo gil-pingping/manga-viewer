@@ -224,6 +224,7 @@ const el = {
   paperGroup: $('paper-group'),
   dirGroup: $('dir-group'),
   cropGroup: $('crop-group'),
+  skipGroup: $('skip-group'),
   brightness: $('filter-brightness'),
   brightnessOut: $('brightness-out'),
   transition: $('setting-transition'),
@@ -1998,7 +1999,7 @@ async function submitImport() {
       return;
     }
     try {
-      await openEpisodePlayer(tvEpisodeUrl);
+      await openEpisodePlayer(tvEpisodeUrl, { autoSkip: state.settings.autoSkip !== 'off' });
       el.rawInput.value = '';
       el.btnSubmitUrl.textContent = '불러오기';
       closeModal(el.modalImport);
@@ -2382,6 +2383,11 @@ function wireEvents() {
     applyLook();
   });
 
+  wireSegmented(el.skipGroup, 'skip', (autoSkip) => {
+    state.settings.autoSkip = autoSkip;
+    saveSettings();
+  });
+
   wireSegmented(el.dirGroup, 'dir', (dir) => {
     state.settings.direction = dir;
     saveSettings();
@@ -2473,6 +2479,7 @@ function applySettingsToUI() {
   markSegmented(el.paperGroup, 'paper', state.settings.paper);
   markSegmented(el.dirGroup, 'dir', state.settings.direction);
   markSegmented(el.cropGroup, 'crop', state.settings.crop);
+  markSegmented(el.skipGroup, 'skip', state.settings.autoSkip);
 
   el.transition.value = state.settings.transition;
   el.brightness.value = String(state.settings.brightness);

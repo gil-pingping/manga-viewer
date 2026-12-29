@@ -1,4 +1,5 @@
 import { registerPlugin } from '@capacitor/core';
+import { skipAgent } from './skipAgent.js';
 
 const EpisodePlayer = registerPlugin('EpisodePlayer');
 
@@ -36,10 +37,20 @@ export const ISOLATE_PLAYER_SCRIPT = `(() => {
   return 'ready';
 })()`;
 
+/** 네이티브가 0.5초마다 돌리는 스크립트: 플레이어만 남기고, 남았으면 건너뛰기를 붙인다. */
+export function buildPlayerScript(autoSkip) {
+  return `(() => {
+  const state = ${ISOLATE_PLAYER_SCRIPT};
+  // 건너뛰기가 고장 나도 영상은 평소처럼 나와야 한다
+  if (state === 'ready') try { (${skipAgent})(${Boolean(autoSkip)}); } catch {}
+  return state;
+})()`;
+}
+
 /** 앱 안 전체 화면으로 회차 영상을 연다. 뒤로가기로 닫힌다. */
-export async function openEpisodePlayer(url, { open = (options) => EpisodePlayer.open(options) } = {}) {
+export async function openEpisodePlayer(url, { autoSkip = true, open = (options) => EpisodePlayer.open(options) } = {}) {
   try {
-    await open({ url, script: ISOLATE_PLAYER_SCRIPT });
+    await open({ url, script: buildPlayerScript(autoSkip) });
   } catch (error) {
     // 새 웹 번들만 받은 옛 APK 에는 네이티브 화면이 없다
     if (error?.code === 'UNIMPLEMENTED') {

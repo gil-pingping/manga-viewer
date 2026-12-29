@@ -70,6 +70,7 @@ export const defaultSettings = {
   paper: 'none',
   crop: 'on',
   scrollSpeed: 2,
+  autoSkip: 'on',
 };
 
 /**

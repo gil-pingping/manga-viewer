@@ -1,13 +1,16 @@
 /** 앱 안 회차 영상: 플레이어만 남기는 스크립트, 옛 APK 안내, 웹판에서는 외부로 나가지 않기. */
 import assert from 'node:assert/strict';
-import { ISOLATE_PLAYER_SCRIPT, openEpisodePlayer } from '../src/platform/episodePlayer.js';
+import { buildPlayerScript, ISOLATE_PLAYER_SCRIPT, openEpisodePlayer } from '../src/platform/episodePlayer.js';
 import { startApp } from './fixtures/app-harness.mjs';
 
 const episode = 'https://anilife98.tv/content/71/24?mode=normal';
 
 const calls = [];
 await openEpisodePlayer(episode, { open: async (options) => calls.push(options) });
-assert.deepEqual(calls, [{ url: episode, script: ISOLATE_PLAYER_SCRIPT }]);
+assert.deepEqual(calls, [{ url: episode, script: buildPlayerScript(true) }]);
+await openEpisodePlayer(episode, { autoSkip: false, open: async (options) => calls.push(options) });
+assert.equal(calls[1].script, buildPlayerScript(false));
+assert.ok(calls[0].script.length <= 20_000, `네이티브가 받는 한도: ${calls[0].script.length}`);
 await assert.rejects(
   openEpisodePlayer(episode, { open: async () => { throw Object.assign(new Error('x'), { code: 'UNIMPLEMENTED' }); } }),
   /새 앱\(APK\)/
