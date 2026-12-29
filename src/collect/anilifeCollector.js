@@ -24,6 +24,19 @@ export function isAnilifeUrl(url) {
   }
 }
 
+/** 숫자형 회차 주소는 앱 안에서 원본 사이트의 플레이어만 띄운다. */
+export function parseAnilifeTvEpisodeUrl(value) {
+  if (!value || /\s/.test(value)) return null;
+  try {
+    const url = new URL(value);
+    if (url.protocol !== 'https:' || url.port || url.username || url.password) return null;
+    if (!/^anilife\d{2}\.tv$/.test(url.hostname)) return null;
+    return /^\/content\/[1-9]\d*\/[1-9]\d*\/?$/.test(url.pathname) ? url.href : null;
+  } catch {
+    return null;
+  }
+}
+
 /**
  * anilife.app watch URL에서 id (UUID)를 추출한다.
  * @param {string} url 

@@ -2,6 +2,7 @@ import { UrlHarvester } from './src/urlHarvester.js';
 import {
   isAnilifeUrl,
   parseAnilifePage,
+  parseAnilifeTvEpisodeUrl,
   parseAnilifeWatchId,
 } from './src/collect/anilifeCollector.js';
 import { buildAnilifePlayback, decryptAnilifeMedia } from './src/collect/anilifeMedia.js';
@@ -23,6 +24,7 @@ import { groupChaptersBySeries, parseSeriesAndEpisode } from './src/core/series.
 import { updateChapterDomain } from './src/core/linkManager.js';
 import { tapZone } from './src/core/layout.js';
 import { openInChrome, webUrl } from './src/platform/openExternal.js';
+import { openEpisodePlayer } from './src/platform/episodePlayer.js';
 import { preloadChapterImages } from './src/core/cacheManager.js';
 import * as library from './src/library.js';
 import {
@@ -1989,6 +1991,24 @@ async function submitImport() {
     return;
   }
 
+  const tvEpisodeUrl = parseAnilifeTvEpisodeUrl(raw);
+  if (tvEpisodeUrl) {
+    if (!isNativeApp()) {
+      toast('애니 회차 영상은 태블릿 앱에서만 볼 수 있어요.', { error: true });
+      return;
+    }
+    try {
+      await openEpisodePlayer(tvEpisodeUrl);
+      el.rawInput.value = '';
+      el.btnSubmitUrl.textContent = '불러오기';
+      closeModal(el.modalImport);
+      openLibrary(); // 플레이어를 닫으면 서재가 보인다
+    } catch (error) {
+      toast(error.message, { error: true, duration: 10000 });
+    }
+    return;
+  }
+
   if (isAnilifeUrl(raw)) {
     try {
       setBusy(true, '애니 정보 불러오는 중…');
@@ -2314,6 +2334,10 @@ function wireEvents() {
   });
 
   /* 불러오기 */
+  el.rawInput.addEventListener('input', () => {
+    const tvEpisodeUrl = parseAnilifeTvEpisodeUrl(el.rawInput.value.trim());
+    el.btnSubmitUrl.textContent = tvEpisodeUrl ? '영상 보기' : '불러오기';
+  });
   el.btnSubmitUrl.addEventListener('click', submitImport);
 
   /* 파일 */

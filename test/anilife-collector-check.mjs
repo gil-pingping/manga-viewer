@@ -1,6 +1,29 @@
 import test from 'node:test';
 import assert from 'node:assert/strict';
-import { isAnilifeUrl, parseAnilifeWatchId, parseAnilifePage } from '../src/collect/anilifeCollector.js';
+import { isAnilifeUrl, parseAnilifeWatchId, parseAnilifePage, parseAnilifeTvEpisodeUrl } from '../src/collect/anilifeCollector.js';
+
+test('숫자형 회차 링크만 앱 안 영상 재생으로 분류한다', () => {
+  const origin = 'https://anilife98.tv';
+  const episode = `${origin}/content/71/24?mode=normal#player`;
+  assert.equal(parseAnilifeTvEpisodeUrl(episode), episode);
+  assert.equal(isAnilifeUrl(episode), false);
+  assert.equal(parseAnilifeWatchId(episode), null);
+
+  for (const url of [
+    `${origin}/content/71`,
+    `${origin}/content/71/24/extra`,
+    `${origin}/content/71/latest`,
+    `${origin}:444/content/71/24`,
+    'http://anilife98.tv/content/71/24',
+    'https://viewer@anilife98.tv/content/71/24',
+    'https://anilife98.tv.example/content/71/24',
+    'https://anilife98.tv@media.example/content/71/24',
+    'https://anilife.app/watch?id=00000000-0000-4000-8000-000000000001',
+    `${episode}\nhttps://media.example/frame.png`,
+  ]) {
+    assert.equal(parseAnilifeTvEpisodeUrl(url), null, url);
+  }
+});
 
 test('anilifeCollector: URL 판별 및 UUID 추출', () => {
   assert.equal(isAnilifeUrl('https://anilife.app/watch?id=00000000-0000-4000-8000-000000000001'), true);
